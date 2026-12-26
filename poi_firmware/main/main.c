@@ -49,7 +49,18 @@ uint8_t read_buf[1024]; // The physical buffer
 #define LED_GPIO            GPIO_NUM_6
 #define BUTTON_GPIO         GPIO_NUM_3
 #define REGULATOR_GPIO      GPIO_NUM_20
-#define MAX_LEDS            20
+// --- LED strip configuration (compile-time, see webflasher variants) ---
+// LED_COUNT: number of LEDs on the strip (20 = standard Open Pixel Poi)
+// LED_TYPE_APA102=1: drive APA102/SK9822 ("Dot Star") LEDs over SPI
+//   (data GPIO6 + clock GPIO7, same wiring as the original project's
+//   DotStar support) instead of WS2812 over RMT.
+#ifndef LED_COUNT
+#define LED_COUNT           20
+#endif
+#ifndef LED_TYPE_APA102
+#define LED_TYPE_APA102     0
+#endif
+#define MAX_LEDS            LED_COUNT
 // --- better calibrate the voltage readings individually for each poi,1: check the voltage reading in the web app, 2: measure with a multimeter
 // then compare the values and adjust the scaling factor as needed. --- 
 #define BATTERY_SCALING_FACTOR 3.06f
@@ -98,6 +109,8 @@ static const ble_uuid128_t notify_uuid =
 void start_advertising(void);
 void bleSendFWVersion(void);
 static const char *TAG = "Open Pixel Poi";
+// Advertised device name (mutable via CC_SET_DEVICE_NAME, original-app compatible)
+static char g_device_name[32] = "Open Pixel Poi";
 
 // speeds
 // Predefined speed presets (delay calculations will use these)
@@ -188,7 +201,81 @@ void run_flash_animation(uint32_t color);
 
 //voltage
 #include "esp_adc/adc_oneshot.h"
-led_strip_handle_t led_strip; //declare here 
+led_strip_handle_t led_strip; //declare here
+
+// ---------------- LED driver abstraction ----------------
+// Uniform interface used throughout this file:
+//   poi_init() / poi_set_pixel(i,r,g,b) / poi_clear() / poi_refresh()
+// WS2812 (default): RMT via the led_strip component.
+// APA102/SK9822 ("Dot Star"): SPI, data GPIO6 + clock GPIO7
+// (same wiring as the original project's DotStar support).
+#if LED_TYPE_APA102
+#include "driver/spi_master.h"
+#define APA102_DATA_GPIO     GPIO_NUM_6
+#define APA102_CLOCK_GPIO    GPIO_NUM_7
+#define APA102_SPI_CLOCK_HZ  10000000 // lower if wiring is long/unreliable
+static spi_device_handle_t apa_spi;
+static uint8_t apa_buf[4 + LED_COUNT * 4 + 4]; // start frame + pixels + end frame
+
+void poi_init(void) {
+    spi_bus_config_t bus = {
+        .mosi_io_num = APA102_DATA_GPIO,
+        .miso_io_num = -1,
+        .sclk_io_num = APA102_CLOCK_GPIO,
+        .quadwp_io_num = -1,
+        .quadhd_io_num = -1,
+        .max_transfer_sz = sizeof(apa_buf),
+    };
+    ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &bus, SPI_DMA_CH_AUTO));
+    spi_device_interface_config_t dev = {
+        .clock_speed_hz = APA102_SPI_CLOCK_HZ,
+        .mode = 0,
+    };
+    ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &dev, &apa_spi));
+}
+void poi_set_pixel(int i, uint8_t r, uint8_t g, uint8_t b) {
+    if (i < 0 || i >= LED_COUNT) return;
+    uint8_t *p = &apa_buf[4 + i * 4];
+    p[1] = b; p[2] = g; p[3] = r; // APA102 wire order is B,G,R
+}
+void poi_clear(void) {
+    for (int i = 0; i < LED_COUNT; i++) {
+        uint8_t *p = &apa_buf[4 + i * 4];
+        p[1] = p[2] = p[3] = 0;
+    }
+}
+void poi_refresh(void) {
+    uint8_t bright = (uint8_t)((g_brightness * 31) / 255);
+    apa_buf[0] = apa_buf[1] = apa_buf[2] = apa_buf[3] = 0x00; // start frame
+    for (int i = 0; i < LED_COUNT; i++) apa_buf[4 + i * 4] = (uint8_t)(0xE0 | bright);
+    apa_buf[4 + LED_COUNT * 4] = apa_buf[4 + LED_COUNT * 4 + 1] =
+    apa_buf[4 + LED_COUNT * 4 + 2] = apa_buf[4 + LED_COUNT * 4 + 3] = 0xFF; // end frame
+    spi_transaction_t t = { .length = sizeof(apa_buf) * 8, .tx_buffer = apa_buf };
+    ESP_ERROR_CHECK(spi_device_transmit(apa_spi, &t));
+}
+#else
+void poi_init(void) {
+    led_strip_config_t strip_config = {
+        .strip_gpio_num = LED_GPIO,
+        .max_leds = LED_COUNT,
+        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
+        .led_model = LED_MODEL_WS2812,
+    };
+    led_strip_rmt_config_t rmt_config = {
+        .clk_src = RMT_CLK_SRC_DEFAULT,
+        .resolution_hz = 10 * 1000 * 500, // 10MHz
+        .mem_block_symbols = 128,
+    };
+    ESP_ERROR_CHECK(led_strip_new_rmt_device(&strip_config, &rmt_config, &led_strip));
+}
+void poi_set_pixel(int i, uint8_t r, uint8_t g, uint8_t b) {
+    if (i < 0 || i >= LED_COUNT) return;
+    led_strip_set_pixel(led_strip, i, r, g, b);
+}
+void poi_clear(void) { led_strip_clear(led_strip); }
+void poi_refresh(void) { led_strip_refresh(led_strip); }
+#endif
+
 float pin_volt = 0;
 int adc_raw = 0;
 uint16_t to_send;
@@ -223,15 +310,15 @@ void show_sos_signal() {
     // --- 3 DOTS (S: . . .) ---
     for(int i = 0; i < 3; i++) {
         for (int j = 0; j < MAX_LEDS; j++) {
-            led_strip_set_pixel(led_strip, j, dim_red, 0, 0);
+            poi_set_pixel(j, dim_red, 0, 0);
         }
-        led_strip_refresh(led_strip);
+        poi_refresh();
         vTaskDelay(pdMS_TO_TICKS(200));
 
         for (int j = 0; j < MAX_LEDS; j++) {
-            led_strip_set_pixel(led_strip, j, 0, 0, 0);
+            poi_set_pixel(j, 0, 0, 0);
         }
-        led_strip_refresh(led_strip);
+        poi_refresh();
         vTaskDelay(pdMS_TO_TICKS(200));
     }
 
@@ -240,15 +327,15 @@ void show_sos_signal() {
     // --- 3 DASHES (O: --- --- ---) ---
     for(int i = 0; i < 3; i++) {
         for (int j = 0; j < MAX_LEDS; j++) {
-            led_strip_set_pixel(led_strip, j, dim_red, 0, 0);
+            poi_set_pixel(j, dim_red, 0, 0);
         }
-        led_strip_refresh(led_strip);
+        poi_refresh();
         vTaskDelay(pdMS_TO_TICKS(600)); // Dash is 3x Dot
 
         for (int j = 0; j < MAX_LEDS; j++) {
-            led_strip_set_pixel(led_strip, j, 0, 0, 0);
+            poi_set_pixel(j, 0, 0, 0);
         }
-        led_strip_refresh(led_strip);
+        poi_refresh();
         vTaskDelay(pdMS_TO_TICKS(200));
     }
 
@@ -257,15 +344,15 @@ void show_sos_signal() {
     // --- 3 DOTS (S: . . .) ---
     for(int i = 0; i < 3; i++) {
         for (int j = 0; j < MAX_LEDS; j++) {
-            led_strip_set_pixel(led_strip, j, dim_red, 0, 0);
+            poi_set_pixel(j, dim_red, 0, 0);
         }
-        led_strip_refresh(led_strip);
+        poi_refresh();
         vTaskDelay(pdMS_TO_TICKS(200));
 
         for (int j = 0; j < MAX_LEDS; j++) {
-            led_strip_set_pixel(led_strip, j, 0, 0, 0);
+            poi_set_pixel(j, 0, 0, 0);
         }
-        led_strip_refresh(led_strip);
+        poi_refresh();
         vTaskDelay(pdMS_TO_TICKS(200));
     }
 }
@@ -292,10 +379,13 @@ static volatile led_mode_t current_mode = MODE_PATTERN;
 
 // Animation modes
 static volatile uint8_t g_current_animation = 0; // 0 for default rainbow, 1 for Fire, 2 for Ocean, 3 for Custom
+// When true, the procedural animation overrides pattern-file playback
+// (set by CC_SET_ANIMATION, cleared by bank/slot changes or a new upload).
+static volatile bool g_force_animation = false;
 
-void fire_animation(led_strip_handle_t strip, uint8_t brightness);
-void ocean_waves_animation(led_strip_handle_t strip, uint8_t brightness);
-void custom_animation(led_strip_handle_t strip, uint8_t brightness);
+void fire_animation(uint8_t brightness);
+void ocean_waves_animation(uint8_t brightness);
+void custom_animation(uint8_t brightness);
 
 
 //streaming
@@ -367,8 +457,10 @@ void init_littlefs() {
 static uint8_t ble_resp_buf[20]; 
 static uint16_t ble_resp_len = 0;
 
-static const uint8_t resp_success[] = {0xD0, 0x00, 0x01}; // Standard Success
-static const uint8_t resp_error[]   = {0xD0, 0x01, 0x01}; // Standard Error
+// Response framing compatible with the original Open Pixel Poi apps:
+// [0xD0][len_hi][len_lo][code...][0xD1], len = total packet length.
+static const uint8_t resp_success[] = {0xD0, 0x00, 0x05, 0x00, 0xD1}; // Standard Success
+static const uint8_t resp_error[]   = {0xD0, 0x00, 0x05, 0x01, 0xD1}; // Standard Error
 static const uint8_t resp_firmware[]= {0xD0, 0x00, 0x06, 0x09, 0x02, 0xD1};
 
 void set_ble_reply(const uint8_t *data, uint16_t len) {
@@ -414,16 +506,16 @@ void default_rainbow_pattern() {
         uint8_t b = (uint8_t)(127 + 127 * sin((i + frame_counter) * 0.1 + 4));
 
         float scale = g_brightness / 255.0;
-        led_strip_set_pixel(led_strip, i, r * scale, g * scale, b * scale);
+        poi_set_pixel(i, r * scale, g * scale, b * scale);
     }
 
-    led_strip_refresh(led_strip);
+    poi_refresh();
     frame_counter++;
     vTaskDelay(pdMS_TO_TICKS(20));
 }
 
 // Fire Animation
-void fire_animation(led_strip_handle_t strip, uint8_t brightness) {
+void fire_animation(uint8_t brightness) {
     static uint8_t heat[MAX_LEDS];
     static bool initialized = false;
 
@@ -456,14 +548,14 @@ void fire_animation(led_strip_handle_t strip, uint8_t brightness) {
         uint8_t b = 0; // No blue
 
         // Adjust for overall brightness
-        led_strip_set_pixel(strip, j, (uint8_t)(r * scale), (uint8_t)(g * scale), (uint8_t)(b * scale));
+        poi_set_pixel(j, (uint8_t)(r * scale), (uint8_t)(g * scale), (uint8_t)(b * scale));
     }
-    led_strip_refresh(strip);
+    poi_refresh();
     vTaskDelay(pdMS_TO_TICKS(20));
 }
 
 // Ocean Waves Animation
-void ocean_waves_animation(led_strip_handle_t strip, uint8_t brightness) {
+void ocean_waves_animation(uint8_t brightness) {
     static uint32_t hue_offset = 0;
     float scale = brightness / 255.0f;
 
@@ -476,15 +568,15 @@ void ocean_waves_animation(led_strip_handle_t strip, uint8_t brightness) {
         uint8_t g = (uint8_t)(scale8(wave, 150) * scale); // More green for turquoise
         uint8_t b = (uint8_t)(scale8(wave, 255) * scale); // Full blue for deep water
 
-        led_strip_set_pixel(strip, i, r, g, b);
+        poi_set_pixel(i, r, g, b);
     }
-    led_strip_refresh(strip);
+    poi_refresh();
     hue_offset++;
     vTaskDelay(pdMS_TO_TICKS(30));
 }
 
 // Custom Animation (Matrix Rain - simplified)
-void custom_animation(led_strip_handle_t strip, uint8_t brightness) {
+void custom_animation(uint8_t brightness) {
     static uint8_t trail[MAX_LEDS]; // Stores brightness of each LED
     static bool initialized = false;
 
@@ -512,12 +604,12 @@ void custom_animation(led_strip_handle_t strip, uint8_t brightness) {
         uint8_t val = trail[i];
         if (val > 0) {
             // Green "rain" effect
-            led_strip_set_pixel(strip, i, (uint8_t)(0 * scale), (uint8_t)(val * scale), (uint8_t)(0 * scale));
+            poi_set_pixel(i, (uint8_t)(0 * scale), (uint8_t)(val * scale), (uint8_t)(0 * scale));
         } else {
-            led_strip_set_pixel(strip, i, 0, 0, 0); // Off
+            poi_set_pixel(i, 0, 0, 0); // Off
         }
     }
-    led_strip_refresh(strip);
+    poi_refresh();
     vTaskDelay(pdMS_TO_TICKS(50));
 }
 
@@ -528,9 +620,9 @@ void run_flash_animation(uint32_t color) {
     uint8_t b = color & 0xFF;
 
     for (int i = 0; i < MAX_LEDS; i++) {
-        led_strip_set_pixel(led_strip, i, r, g, b);
+        poi_set_pixel(i, r, g, b);
     }
-    led_strip_refresh(led_strip);
+    poi_refresh();
     
 }
 
@@ -540,12 +632,12 @@ void render_frame(uint8_t *frame_ptr) {
     for (int j = 0; j < MAX_LEDS; j++) {
         int offset = j * 3;
         // Your specific mapping logic
-        led_strip_set_pixel(led_strip, (MAX_LEDS - 1) - j, 
+        poi_set_pixel((MAX_LEDS - 1) - j, 
                             frame_ptr[offset],     
                             frame_ptr[offset + 1], 
                             frame_ptr[offset + 2]);
     }
-    led_strip_refresh(led_strip);
+    poi_refresh();
 }
 
 // Enter light sleep and wake on the next button press (active-low button).
@@ -701,6 +793,7 @@ void pov_render_task(void *pvParameters) {
                     g_shuffle_all_banks = false;
                 }
                 g_reloading_pattern = true;
+                g_force_animation = false;
                 g_button_state = BS_INITIAL;
                 g_display_state = DS_PATTERN;
                 ESP_LOGI("BTN", "BANK SELECTED: %d", g_current_bank);
@@ -739,6 +832,7 @@ void pov_render_task(void *pvParameters) {
         if (g_button_state == BS_CLICK_UP && (now - g_down_time) >= 500) {
             g_current_slot = (g_current_slot + 1) % 5;
             g_reloading_pattern = true;
+            g_force_animation = false;
             g_display_state = DS_PATTERN;
             g_button_state = BS_INITIAL;
             ESP_LOGI("BTN", "SINGLE CLICK -> SLOT %d", g_current_slot);
@@ -756,8 +850,8 @@ void pov_render_task(void *pvParameters) {
 
         // Shutdown handling
         if (g_shut_down_at != 0 && (now - g_shut_down_at) > 2000) {
-            led_strip_clear(led_strip);
-            led_strip_refresh(led_strip);
+            poi_clear();
+            poi_refresh();
             gpio_set_level(REGULATOR_GPIO, 0);
             vTaskDelay(pdMS_TO_TICKS(500));
             enter_light_sleep();
@@ -776,9 +870,9 @@ void pov_render_task(void *pvParameters) {
                 if (leds < 1) leds = 1;
                 if (leds > MAX_LEDS) leds = MAX_LEDS;
                 
-                led_strip_clear(led_strip);
-                for(int i=0; i<leds; i++) led_strip_set_pixel(led_strip, i, r, g, b);
-                led_strip_refresh(led_strip);
+                poi_clear();
+                for(int i=0; i<leds; i++) poi_set_pixel(i, r, g, b);
+                poi_refresh();
             } else if (g_display_state == DS_BANK) {
                 int selection = ((now - g_down_time - 500) % 3500) / 500;
                 uint8_t r=0, g=0, b=0;
@@ -788,9 +882,9 @@ void pov_render_task(void *pvParameters) {
                 else if (selection == 3) { r=30; g=30; b=30; }
                 else { r=50; g=20; }
                 
-                led_strip_clear(led_strip);
-                for(int i=0; i<MAX_LEDS; i++) led_strip_set_pixel(led_strip, i, r, g, b);
-                led_strip_refresh(led_strip);
+                poi_clear();
+                for(int i=0; i<MAX_LEDS; i++) poi_set_pixel(i, r, g, b);
+                poi_refresh();
             } else if (g_display_state == DS_BRIGHTNESS) {
                 uint32_t duration = now - g_down_time;
                 int level = 1;
@@ -800,9 +894,9 @@ void pov_render_task(void *pvParameters) {
                 else if (duration > 1500) level = 3;
                 else if (duration > 1000) level = 2;
                 
-                led_strip_clear(led_strip);
-                for(int i=0; i<(level * MAX_LEDS / 6); i++) led_strip_set_pixel(led_strip, i, 40, 40, 0);
-                led_strip_refresh(led_strip);
+                poi_clear();
+                for(int i=0; i<(level * MAX_LEDS / 6); i++) poi_set_pixel(i, 40, 40, 0);
+                poi_refresh();
             } else if (g_display_state == DS_SPEED) {
                 uint32_t duration = now - g_down_time;
                 int level = 1;
@@ -812,18 +906,18 @@ void pov_render_task(void *pvParameters) {
                 else if (duration > 1500) level = 3;
                 else if (duration > 1000) level = 2;
                 
-                led_strip_clear(led_strip);
-                for(int i=0; i<(level * MAX_LEDS / 6); i++) led_strip_set_pixel(led_strip, i, 0, 40, 40);
-                led_strip_refresh(led_strip);
+                poi_clear();
+                for(int i=0; i<(level * MAX_LEDS / 6); i++) poi_set_pixel(i, 0, 40, 40);
+                poi_refresh();
             } else if (g_display_state == DS_SHUTDOWN) {
                 run_flash_animation(0x440000);
                 vTaskDelay(pdMS_TO_TICKS(50));
                 run_flash_animation(0x000000);
             } else if (g_display_state >= DS_WAITING && g_display_state <= DS_WAITING5) {
                 int count = (int)g_display_state - (int)DS_WAITING + 1;
-                led_strip_clear(led_strip);
-                for(int i=0; i<count; i++) led_strip_set_pixel(led_strip, i, 20, 20, 20);
-                led_strip_refresh(led_strip);
+                poi_clear();
+                for(int i=0; i<count; i++) poi_set_pixel(i, 20, 20, 20);
+                poi_refresh();
             }
 
             if (now - g_display_state_last_updated > 2000 && !pressed) {
@@ -869,28 +963,6 @@ if (current_mode == MODE_STREAMING) {
     continue; 
 }
         
-// --- Handle Animations if no file is loaded, or a specific animation is selected ---
-if (f == NULL) {
-    switch (g_current_animation) {
-        case 0: // Default Rainbow Pattern
-            default_rainbow_pattern();
-            break;
-        case 1: // Fire Animation
-            fire_animation(led_strip, g_brightness);
-            break;
-        case 2: // Ocean Waves Animation
-            ocean_waves_animation(led_strip, g_brightness);
-            break;
-        case 3: // Custom Animation (Matrix Rain)
-            custom_animation(led_strip, g_brightness);
-            break;
-        default:
-            default_rainbow_pattern(); // Fallback
-            break;
-    }
-    continue; // Continue to the next loop iteration after rendering an animation
-}
-
         // --- SHUFFLE TIMER CHECK ---
         if (g_shuffle_slots_only || g_shuffle_all_banks) {
             uint32_t now = xTaskGetTickCount();
@@ -937,8 +1009,25 @@ if (f == NULL) {
             g_reloading_pattern = false;
         }
 
-        if (f == NULL) {
-            default_rainbow_pattern();
+        // --- No pattern file (or animation forced): run procedural animation ---
+        if (f == NULL || g_force_animation) {
+            switch (g_current_animation) {
+                case 0: // Default Rainbow Pattern
+                    default_rainbow_pattern();
+                    break;
+                case 1: // Fire Animation
+                    fire_animation(g_brightness);
+                    break;
+                case 2: // Ocean Waves Animation
+                    ocean_waves_animation(g_brightness);
+                    break;
+                case 3: // Custom Animation (Matrix Rain)
+                    custom_animation(g_brightness);
+                    break;
+                default:
+                    default_rainbow_pattern(); // Fallback
+                    break;
+            }
             vTaskDelay(pdMS_TO_TICKS(10)); // Prevent tight-looping
             continue;
         }
@@ -980,13 +1069,13 @@ if (bytes_in_buf >= slice_size) {
     int data_row = j % file_h; 
     int offset = data_row * 3;
 
-    led_strip_set_pixel(led_strip, (MAX_LEDS - 1) - j, 
+    poi_set_pixel((MAX_LEDS - 1) - j, 
                         (uint8_t)(slice[offset] * scale), 
                         (uint8_t)(slice[offset+1] * scale), 
                         (uint8_t)(slice[offset+2] * scale));
 }
 
-led_strip_refresh(led_strip);
+poi_refresh();
 
         // Advance buf_pos by the ACTUAL FILE slice size
         buf_pos += (slice_size);
@@ -1045,9 +1134,8 @@ void start_advertising(void) {
 
     // --- 1. Main Advertising Packet ---
     memset(&fields, 0, sizeof(fields));
-    const char *name = "Open Pixel Poi";
-    fields.name = (uint8_t *)name;
-    fields.name_len = strlen(name);
+    fields.name = (uint8_t *)g_device_name;
+    fields.name_len = strlen(g_device_name);
     fields.name_is_complete = 1;
 
     rc = ble_gap_adv_set_fields(&fields);
@@ -1128,7 +1216,9 @@ typedef enum {
     CC_STOP_STREAM = 22,
     CC_GET_CONFIG = 23,
     CC_STREAM_DATA = 24,
-    CC_SET_ANIMATION = 25
+    CC_SET_ANIMATION = 25,
+    CC_SET_SHUFFLE_SLOTS = 26,  // explicit: data[2] = 0 off / 1 on (our apps)
+    CC_SET_SHUFFLE_BANKS = 27   // explicit: data[2] = 0 off / 1 on (our apps)
 } poi_comm_code_t;
 
 // multi part upload
@@ -1174,6 +1264,7 @@ void storage_worker_task(void *pvParameters) {
                 
                 g_multipart_active = false;
                 led_task_running = true;
+                g_force_animation = false; // New file should play
                 g_reloading_pattern = true; // Refresh the LED task
                 ESP_LOGI("STORAGE", "Successfully saved %s", active_path);
             }
@@ -1255,6 +1346,7 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
 					pkt.is_final = true;
 					g_multipart_active = false; // No more packets coming
 					ESP_LOGI("BLE", "Single-packet upload complete");
+					set_ble_reply(resp_success, sizeof(resp_success));
 				} else {
 					// If it's a large file, the first packet won't have 0xD1
 					pkt.is_final = false; 
@@ -1274,8 +1366,8 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
 				g_battery_voltage = read_battery_voltage();
 				uint16_t battery_val = (uint16_t)(g_battery_voltage * 100.0f);
 
-				// 2. Prepare the 10-byte response packet
-				uint8_t config_resp[12];
+				// 2. Prepare the 16-byte response packet
+				uint8_t config_resp[16];
 				config_resp[0] = 0xD0;                                 //start byte
 				config_resp[1] = CC_GET_CONFIG;                        //command
 				config_resp[2] = (uint8_t)MAX_LEDS;				       // number of leds
@@ -1288,6 +1380,12 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
 				config_resp[9] = (uint8_t)(battery_val & 0xFF);        // Battery voltage
 				config_resp[10] = (uint8_t)((free_space_kb >> 8) & 0xFF); 
 				config_resp[11] = (uint8_t)(free_space_kb & 0xFF);
+				// Shuffle state (our apps use this to sync the UI; original apps
+				// never send CC_GET_CONFIG, so extending it is safe)
+				config_resp[12] = g_shuffle_slots_only ? 1 : 0;
+				config_resp[13] = g_shuffle_all_banks ? 1 : 0;
+				config_resp[14] = (uint8_t)((g_shuffle_duration_ms / 1000) >> 8);
+				config_resp[15] = (uint8_t)((g_shuffle_duration_ms / 1000) & 0xFF);
 				// 3. SET THE CHAR VALUE (Instead of Notifying)
 				// This allows the browser to 'Read' the result immediately 
 				// after sending the command.
@@ -1302,6 +1400,7 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
                 ESP_LOG_BUFFER_HEX("BLE_SPEED_RAW", data, len);
                 if (payload_len >= 1) g_brightness = payload[0];
                 ESP_LOGI("BLE", "Brightness request");
+                set_ble_reply(resp_success, sizeof(resp_success));
                 break;
 
             case CC_SET_BRIGHTNESS_OPTION:
@@ -1321,7 +1420,21 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
                                  index, g_brightness);
                     } else {
                         ESP_LOGE("BLE_BRIGHT", ">>> ERROR: Index %d out of bounds", index);
+                        set_ble_reply(resp_error, sizeof(resp_error));
+                        break;
                     }
+                }
+                set_ble_reply(resp_success, sizeof(resp_success));
+                break;
+
+            case CC_SET_BRIGHTNESS_OPTIONS:
+                // Original apps reprogram all 6 gears with 6 bytes: [D0][17][b0..b5][D1]
+                if (len == 9) {
+                    for (int i = 0; i < 6; i++) g_brightness_presets[i] = data[2 + i];
+                    g_brightness = g_brightness_presets[g_selected_brightness_index];
+                    set_ble_reply(resp_success, sizeof(resp_success));
+                } else {
+                    set_ble_reply(resp_error, sizeof(resp_error));
                 }
                 break;
 
@@ -1420,12 +1533,13 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
 			case CC_SET_ANIMATION:
 				if (payload_len >= 1) {
 					g_current_animation = payload[0];
+					g_force_animation = true; // Animation overrides file playback until bank/slot changes
 					current_mode = MODE_PATTERN; // Switch to pattern mode to run procedural animations
 					
 					// Clear the LED strip immediately to show the change
 					if (led_strip) {
-						led_strip_clear(led_strip);
-						led_strip_refresh(led_strip);
+						poi_clear();
+						poi_refresh();
 					}
 					ESP_LOGI("BLE", "Animation set to: %d", g_current_animation);
 					set_ble_reply(resp_success, sizeof(resp_success));
@@ -1438,41 +1552,92 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
             case CC_SET_SPEED_OPTION:
                 ESP_LOGI("BLE", "Speed option request");
                 ESP_LOG_BUFFER_HEX("BLE_SPEED_RAW", data, len);
-                if (len >= 2) {
+                if (len >= 3) {
                     uint8_t index = data[2];
                     if (index < 6) {
                         g_selected_speed_index = index;
                         ESP_LOGI("BLE", "Switched to Speed Gear: %d (Value: %d)",
                                  g_selected_speed_index, g_speed_presets[g_selected_speed_index]);
+                        set_ble_reply(resp_success, sizeof(resp_success));
+                    } else {
+                        set_ble_reply(resp_error, sizeof(resp_error));
                     }
+                } else {
+                    set_ble_reply(resp_error, sizeof(resp_error));
                 }
                 break;
 
             case CC_SET_SPEED_OPTIONS:
                 ESP_LOGI("BLE", "Speed bank request");
-                // If the phone sends 6 bytes, we update the whole gearbox
-                if (len >= 7) {
+                // Original apps send 6 x 16-bit values: [D0][19][hi lo x6][D1] = 15 bytes
+                if (len == 15) {
                     for (int i = 0; i < 6; i++) {
-                        g_speed_presets[i] = data[i+1];
+                        g_speed_presets[i] = (data[2 + i*2] << 8) | data[3 + i*2];
                     }
                     ESP_LOGI("BLE", "Speed Gearbox Reprogrammed!");
+                    set_ble_reply(resp_success, sizeof(resp_success));
+                } else {
+                    set_ble_reply(resp_error, sizeof(resp_error));
                 }
                 break;
 
             case CC_SET_SPEED:
-                ESP_LOGI("BLE", "Set speed reqwuest received");
+                // Original apps send a 16-bit speed; map it onto the nearest preset gear
+                if (len >= 4) {
+                    uint16_t raw = (data[2] << 8) | data[3];
+                    uint8_t best = 0;
+                    int best_diff = 1000;
+                    for (int i = 0; i < 6; i++) {
+                        int diff = abs((int)g_speed_presets[i] - (int)raw);
+                        if (diff < best_diff) { best_diff = diff; best = i; }
+                    }
+                    g_selected_speed_index = best;
+                    ESP_LOGI("BLE", "Set speed %d -> gear %d", raw, best);
+                }
+                set_ble_reply(resp_success, sizeof(resp_success));
                 break;
 
+            case CC_SET_HARDWARE_VERSION:
+            case CC_SET_LED_TYPE:
+                // Not applicable to this hardware; ack so original apps don't error
+                set_ble_reply(resp_success, sizeof(resp_success));
+                break;
+
+            case CC_SET_LED_COUNT:
+                // Strip length is fixed (MAX_LEDS); ack for app compatibility
+                set_ble_reply(resp_success, sizeof(resp_success));
+                break;
+
+            case CC_SET_DEVICE_NAME: {
+                // Mirror original: name = bytes 2..len-2, suffixed with " Pixel Poi"
+                if (len > 3 && len <= 18) {
+                    uint16_t nlen = len - 3;
+                    if (nlen > 16) nlen = 16;
+                    memcpy(g_device_name, &data[2], nlen);
+                    g_device_name[nlen] = '\0';
+                    strcat(g_device_name, " Pixel Poi");
+                    ble_gap_adv_stop();
+                    start_advertising();
+                    set_ble_reply(resp_success, sizeof(resp_success));
+                } else {
+                    set_ble_reply(resp_error, sizeof(resp_error));
+                }
+                break;
+            }
+
             case CC_SET_BANK:
-                if (len >= 3) g_current_bank = data[2];
+                if (len >= 3) {
+                    g_current_bank = data[2];
+                    g_force_animation = false; // Pattern file takes over again
+                    g_reloading_pattern = true;
+                }
                 break;
 
             case CC_SET_SEQUENCER:
-                ESP_LOG_BUFFER_HEX("BLE_SPEED_RAW", data, len);
-                break;
-
             case CC_START_SEQUENCER:
+                // Sequencer playback is not implemented here; ack for app compatibility
                 ESP_LOG_BUFFER_HEX("BLE_SPEED_RAW", data, len);
+                set_ble_reply(resp_success, sizeof(resp_success));
                 break;
 
 			case CC_SET_PATTERN_SLOT:
@@ -1481,7 +1646,8 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
 					uint8_t requested_slot = data[2];
 					if (requested_slot <= 0x04) {
 						g_current_slot = requested_slot;
-						
+						g_force_animation = false; // Pattern file takes over again
+
 						// 1. Force the render task to close the old file and open the new one
 						g_reloading_pattern = true; 
 						
@@ -1494,8 +1660,8 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
 						// 3. Clear the LED hardware immediately (Optional but recommended)
 						// This stops the "frozen" frame of the old slot from showing.
 						if (led_strip) {
-							led_strip_clear(led_strip);
-							led_strip_refresh(led_strip);
+							poi_clear();
+							poi_refresh();
 						}
 
 						ESP_LOGI("BLE", "Slot changed to %d. Buffer cleared.", g_current_slot);
@@ -1543,19 +1709,43 @@ static int gatt_svr_cb(uint16_t conn_handle, uint16_t attr_handle, struct ble_ga
                 set_ble_reply(resp_success, sizeof(resp_success));
                 break;
 
-            case CC_SET_PATTERN_SHUFFLE_DURATION: // Set the timer (e.g., 0-255 seconds)
-                ESP_LOG_BUFFER_HEX("BLE_SPEED_RAW", data, len);
-                // If your app sends the value in seconds at data[2]
-                g_shuffle_duration_ms = data[2] * 1000;
-                if (g_shuffle_duration_ms < 1000) {
-                    g_shuffle_duration_ms = 1000; // Min 1s
-                    set_ble_reply(resp_success, sizeof(resp_success)); // Set 0x00 Success
+            case CC_SET_SHUFFLE_SLOTS: // Explicit on/off, unlike the CC 6 toggle
+                if (len >= 3) {
+                    if (data[2]) { g_shuffle_slots_only = true; g_shuffle_all_banks = false; g_last_shuffle_tick = xTaskGetTickCount(); }
+                    else g_shuffle_slots_only = false;
+                    ESP_LOGW("SHUFFLE", "Slot shuffle (explicit): %s", g_shuffle_slots_only ? "ON" : "OFF");
+                    set_ble_reply(resp_success, sizeof(resp_success));
                 } else {
-                    set_ble_reply(resp_error, sizeof(resp_error));     // Set 0x01 Error
+                    set_ble_reply(resp_error, sizeof(resp_error));
+                }
+                break;
+
+            case CC_SET_SHUFFLE_BANKS: // Explicit on/off, unlike the CC 8 toggle
+                if (len >= 3) {
+                    if (data[2]) { g_shuffle_all_banks = true; g_shuffle_slots_only = false; g_last_shuffle_tick = xTaskGetTickCount(); }
+                    else g_shuffle_all_banks = false;
+                    ESP_LOGW("SHUFFLE", "Global shuffle (explicit): %s", g_shuffle_all_banks ? "ON" : "OFF");
+                    set_ble_reply(resp_success, sizeof(resp_success));
+                } else {
+                    set_ble_reply(resp_error, sizeof(resp_error));
+                }
+                break;
+
+            case CC_SET_PATTERN_SHUFFLE_DURATION: // Set the timer (e.g., 1-255 seconds)
+                ESP_LOG_BUFFER_HEX("BLE_SPEED_RAW", data, len);
+                if (len >= 3) {
+                    g_shuffle_duration_ms = data[2] * 1000;
+                    if (g_shuffle_duration_ms < 1000) g_shuffle_duration_ms = 1000; // Min 1s
+                    set_ble_reply(resp_success, sizeof(resp_success));
+                } else {
+                    set_ble_reply(resp_error, sizeof(resp_error));
                 }
                 break;
 
             default:
+                // Original apps treat unknown codes as errors
+                ESP_LOGW("BLE", "Unknown comm code %d", data[1]);
+                set_ble_reply(resp_error, sizeof(resp_error));
                 break;
             }
             return 0;
@@ -1568,13 +1758,14 @@ if (g_multipart_active) {
     pkt.skip_bytes = 0;
     memcpy(pkt.pkt_data, data, len);
 
-    // Check if this specific chunk contains the end-of-file marker (0xD1)
+    // Check if this specific chunk contains the end-of-file marker (0xD1).
+    // NOTE: BLE chunks are always < 500 bytes (MTU limit), so a length-based
+    // "fallback" would abort every upload after the first middle chunk.
+    // Only an explicit 0xD1 terminator ends a transfer.
     if (len > 0 && data[len - 1] == 0xD1) {
         pkt.is_final = true;
     } else {
-        // Fallback: if the packet is smaller than a standard MTU chunk, 
-        // it's likely the last one.
-        pkt.is_final = (len < 500); 
+        pkt.is_final = false;
     }
 
     if (xQueueSend(flash_queue, &pkt, pdMS_TO_TICKS(10)) != pdPASS) {
@@ -1729,22 +1920,7 @@ void app_main(void) {
     flash_queue = xQueueCreate(20, sizeof(flash_packet_t));
     xTaskCreate(storage_worker_task, "storage_task", 6144, NULL, 4, NULL);
     // --- Initialize LED Strip ---
-led_strip_config_t strip_config = {
-    .strip_gpio_num = LED_GPIO, // Your LED pin
-    .max_leds = MAX_LEDS,
-    .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
-    .led_model = LED_MODEL_WS2812,
-};
-
-    led_strip_rmt_config_t rmt_config = {
-    .clk_src = RMT_CLK_SRC_DEFAULT,
-    .resolution_hz = 10 * 1000 * 500, // 10MHz
-    .mem_block_symbols = 128,          
-
-    };
-
-ESP_ERROR_CHECK(led_strip_new_rmt_device(&strip_config, &rmt_config, &led_strip));
-
+    poi_init();
     ESP_LOGI(TAG, "LED Strip Initialized.");
     // --- Button setup ---
     gpio_config_t btn_conf = {

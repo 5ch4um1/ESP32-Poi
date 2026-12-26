@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="theme-color" content="#0a0a0a" />
+<title>Open Pixel Poi — Control</title>
+<link rel="icon" href="data:," />
+<style>
+  :root{
+    --bg:#0a0a0a; --card:#151515; --line:#262626; --muted:#9aa0a6;
+    --accent:#2a9d8f; --primary:#0062ff; --danger:#e63946; --ok:#34c759;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:#fff;font-family:Inter,"Segoe UI",Roboto,Arial,sans-serif}
+  body{padding:12px 12px calc(86px + env(safe-area-inset-bottom));max-width:980px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 2px 12px}
+  header h1{font-size:1.05em;margin:0;letter-spacing:.4px}
+  .pill{font-size:.75em;padding:5px 10px;border-radius:999px;background:#1e1e1e;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .pill.on{color:#fff;border-color:var(--ok)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:.78em;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:0 0 10px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{background:#232323;border:1px solid #2e2e2e;color:#fff;padding:11px 14px;border-radius:10px;cursor:pointer;font-weight:700;min-height:44px;font-size:.9em}
+  button.primary{background:var(--primary);border-color:var(--primary)}
+  button.accent{background:var(--accent);border-color:var(--accent)}
+  button.danger{background:var(--danger);border-color:var(--danger)}
+  button:active{transform:scale(.97)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:10px}
+  .grid button{font-size:.85em;padding:10px 6px;min-height:48px}
+  .active-pattern{outline:2px solid #fff;outline-offset:-2px}
+  .muted{color:var(--muted);font-size:.85em}
+  .note{color:var(--muted);font-size:.78em;margin:8px 0 0}
+  .slider-group{margin:10px 0;display:grid;grid-template-columns:110px 1fr 56px;align-items:center;gap:10px}
+  .slider-group label{font-size:.85em}
+  input[type="text"],input[type="number"],input[type="color"],select{background:#000;border:1px solid #222;color:#fff;padding:9px;border-radius:8px;width:100%;min-height:40px}
+  input[type="range"]{width:100%}
+  .val{font-size:.8em;color:var(--muted);text-align:right}
+  canvas{background:#000;border:1px solid #222;display:block;margin-top:10px;image-rendering:pixelated;border-radius:8px;width:100%}
+  .device-item{background:#1c1c1c;padding:10px;border-radius:10px;border:1px solid #2a2a2a;margin-bottom:8px}
+  .device-header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .device-status{width:11px;height:11px;border-radius:50%;background:#444;flex:none}
+  .status-on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+  .device-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#111;padding:6px;border-radius:8px;font-size:.72em;border:1px solid #2a2a2a;margin-top:8px}
+  .stat-box{text-align:center}
+  .stat-label{color:var(--muted);display:block}
+  .stat-val{font-weight:bold}
+  .mic-meter{display:flex;gap:10px;align-items:center;background:#111;padding:10px;border-radius:10px;border:1px solid var(--line);margin-top:10px}
+  .vu-bar{flex-grow:1;height:12px;background:#0f0f0f;border-radius:8px;overflow:hidden;border:1px solid #222}
+  .vu-fill{height:100%;width:0%;background:linear-gradient(90deg,#34c759,#ffcc00,#ff3b30);transition:width .06s linear}
+  .mic-info{font-size:.75em;color:var(--muted);width:80px;text-align:right}
+  section.tab{display:none}
+  section.tab.visible{display:block}
+  nav#bottomNav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#101010ee;border-top:1px solid var(--line);backdrop-filter:blur(6px);z-index:10;max-width:980px;margin:0 auto}
+  nav#bottomNav button{flex:1;font-size:.8em;min-height:46px;padding:6px 4px}
+  nav#bottomNav button.active-pattern{outline:2px solid var(--accent)}
+  .check{display:flex;align-items:center;gap:8px;font-size:.85em;min-width:170px}
+  .check input{width:18px;height:18px}
+  .banner{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#12202c;border:1px solid #2a9d8f66;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:.8em;color:#cfe8e4}
+  .banner[hidden]{display:none}
+  .banner button{min-height:38px;flex:none}
+  .banner.attention{box-shadow:0 0 0 2px var(--accent)}
+  @media (max-width:640px){
+    .grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+    .slider-group{grid-template-columns:96px 1fr 48px}
+    .device-stats{grid-template-columns:repeat(4,1fr)}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>✨ OPEN PIXEL POI</h1>
+  <span class="pill" id="statusPill">no device</span>
+</header>
+<div id="streamBanner" class="banner" hidden>
+  <span>Stream is <b>OFF</b>. Onboard animations run on the POI itself, but streamed patterns (incl. sound &amp; motion) need an active stream.</span>
+  <button class="accent" onclick="toggleStream()">▶ START</button>
+</div>
+
+<!-- ============ CONNECT ============ -->
+<section class="tab visible" id="tab-connect">
+  <div class="card">
+    <h2>Devices</h2>
+    <div class="row">
+      <button class="primary" onclick="scanForDevice()">+ ADD POI</button>
+      <button class="danger" onclick="disconnectAll()">DISCONNECT ALL</button>
+    </div>
+    <div id="deviceSquadList" style="margin-top:10px"></div>
+  </div>
+  <div class="card">
+    <h2>Device controls</h2>
+    <div class="slider-group">
+      <label>Onboard brightness</label>
+      <input type="range" id="onboardBrightness" min="0" max="80" step="1" value="8" oninput="updateOnboardBrightness()" onchange="sendOnboardBrightness()">
+      <div class="val" id="onboardBrVal">8%</div>
+    </div>
+    <div class="slider-group">
+      <label>Speed gear</label>
+      <div class="row" id="speedGrid"></div>
+      <div></div>
+    </div>
+    <div class="row">
+      <button onclick="requestFwVersion()">READ FW VERSION</button>
+      <span class="muted" id="fwVal"></span>
+    </div>
+    <p class="note">Brightness &amp; speed are applied to all checked devices. Onboard brightness caps at 80% to protect the LEDs.</p>
+  </div>
+</section>
+
+<!-- ============ ONBOARD ============ -->
+<section class="tab" id="tab-onboard">
+  <div class="card">
+    <h2>Onboard animations (run on the POI)</h2>
+    <div class="grid" id="onboardGrid">
+      <button onclick="setOnboardAnim(0,this)" class="active-pattern">🌈 Rainbow</button>
+      <button onclick="setOnboardAnim(1,this)">🔥 Fire</button>
+      <button onclick="setOnboardAnim(2,this)">🌊 Ocean</button>
+      <button onclick="setOnboardAnim(3,this)">💻 Matrix</button>
+    </div>
+    <p class="note">These four are the animations built into the firmware. Everything else runs in the browser and is streamed (see Patterns).</p>
+  </div>
+  <div class="card">
+    <h2>Shuffle (stored slots)</h2>
+    <div class="row">
+      <label class="check"><input type="checkbox" id="shuffleSlots" onchange="setShuffleState('slots', this.checked)"> Shuffle slots (current bank)</label>
+      <label class="check"><input type="checkbox" id="shuffleBanks" onchange="setShuffleState('banks', this.checked)"> Shuffle all banks</label>
+    </div>
+    <div class="slider-group" style="grid-template-columns:150px 1fr 56px">
+      <label>Interval (s)</label>
+      <input type="number" id="shuffleSec" min="1" max="3600" value="6" onchange="sendShuffleDuration()">
+      <div class="val">sec</div>
+    </div>
+    <p class="note">Unchecking turns shuffle off explicitly. The app syncs the checkboxes from the device when it connects or on INFO refresh.</p>
+  </div>
+  <div class="card">
+    <h2>Pattern storage (bank / slot)</h2>
+    <div class="row" style="align-items:center;gap:10px">
+      <span class="muted">Bank</span><div class="row" id="bankRow"></div>
+    </div>
+    <div class="row" style="align-items:center;gap:10px;margin-top:8px">
+      <span class="muted">Slot</span><div class="row" id="slotRow"></div>
+    </div>
+    <p class="note">Tapping a bank/slot button selects it on the POI immediately — no confirm step.</p>
+  </div>
+  <div class="card">
+    <h2>Onboard pattern source</h2>
+    <label class="muted">Image (JPG/PNG), resized to 20 px height:
+      <input id="imgInputOnboard" type="file" accept="image/*" onchange="processOnboardImage(this)">
+    </label>
+    <canvas id="onboardCanvas"></canvas>
+    <div class="row" style="margin-top:10px">
+      <button class="accent" onclick="uploadOnboardPattern()">⬆ UPLOAD TO SELECTED SLOT</button>
+      <span class="muted" id="uploadStatus"></span>
+    </div>
+    <p class="note">Uploads the image above as a .bin pattern file to the selected bank/slot; the POI plays it from flash. A demo gradient is preloaded until you upload your own image.</p>
+  </div>
+</section><!-- ============ PATTERNS (streamed) ============ -->
+<section class="tab" id="tab-patterns">
+  <div class="card">
+    <h2>Streamed patterns</h2>
+    <div class="row">
+      <button class="accent" id="btnStart" onclick="toggleStream()">▶ START STREAM</button>
+      <span class="muted">browser renders, POI displays · fixed 300 Hz radio</span>
+    </div>
+    <div class="grid" id="patternGrid">
+      <button onclick="setPattern('fire',this)">🔥 Fire</button>
+      <button onclick="setPattern('lava',this)">🌋 Lava</button>
+      <button onclick="setPattern('ocean',this)">🌊 Ocean</button>
+      <button onclick="setPattern('forest',this)">🌲 Forest</button>
+      <button onclick="setPattern('aurora',this)">🌌 Aurora</button>
+      <button onclick="setPattern('cyber',this)">🤖 Cyber</button>
+      <button onclick="setPattern('plasma',this)">🌀 Plasma</button>
+      <button onclick="setPattern('povText',this)">✍️ Text</button>
+      <button onclick="setPattern('image',this)">🖼️ Image</button>
+    </div>
+    <div class="slider-group">
+      <label>Stream brightness</label>
+      <input type="range" id="brightness" min="0" max="80" step="1" value="80" oninput="onBrightness(this)">
+      <div class="val" id="brVal">80%</div>
+    </div>
+    <div class="slider-group">
+      <label>Scroll speed</label>
+      <input type="range" id="globalSpeed" min="0.1" max="10" step="0.1" value="1.0" oninput="setText('speedVal',this.value+'x')">
+      <div class="val" id="speedVal">1.0x</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Palette (recolors streamed patterns)</h2>
+    <div class="grid" id="paletteGrid"></div>
+    <p class="note">Palettes remap the hue wheel of browser-rendered patterns. Onboard animations keep their firmware colours. "Native" = pattern's own colours.</p>
+  </div>
+  <div class="card" id="contentCard">
+    <h2>Pattern content (Text / Image)</h2>
+    <div id="tab-povText" class="tabcontent" style="display:none">
+      <div class="row">
+        <input id="poiText" type="text" value="GLOW" style="flex:2;min-width:120px" oninput="this.value=this.value.toUpperCase();updateTextBuffer()">
+        <input id="textColor" type="color" value="#ffffff" style="max-width:60px" oninput="updateTextBuffer()">
+        <input id="bgColor" type="color" value="#000000" style="max-width:60px" oninput="updateTextBuffer()">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label style="flex:1"><span class="muted">V-Pos</span><input id="vOffset" type="range" min="-20" max="20" value="6" oninput="updateTextBuffer()"></label>
+        <label style="flex:1"><span class="muted">V-Stretch</span><input id="vStretch" type="range" min="10" max="60" value="32" oninput="updateTextBuffer()"></label>
+      </div>
+    </div>
+    <div id="tab-image" class="tabcontent" style="display:none">
+      <label class="muted">Upload image (JPG/PNG), resized to 20 px height:</label>
+      <input id="imgInput" type="file" accept="image/*" onchange="processImage(this)">
+    </div>
+    <canvas id="canvasPreview"></canvas>
+    <p class="note">This canvas feeds the Text / Image streamed patterns. Onboard slot uploads use their own image in the Onboard tab.</p>
+  </div>
+</section>
+
+<!-- ============ SOUND & MOTION ============ -->
+<section class="tab" id="tab-sound">
+  <div class="card">
+    <h2>Stream control</h2>
+    <div class="row">
+      <button class="accent" id="btnStartSound" onclick="toggleStream()">▶ START STREAM</button>
+      <span class="muted">sound &amp; motion patterns are streamed — start the stream first</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">Motion (phone sensors)</h2>
+      <button onclick="ensureSensors()">🛰️ ENABLE SENSORS</button>
+    </div>
+    <div class="grid" id="motionGrid">
+      <button onclick="setPattern('motionTracer',this)">🚀 Motion Tracer</button>
+      <button onclick="setPattern('spinSpeed',this)">🌪️ Spin Hue</button>
+      <button onclick="setPattern('gravityFill',this)">⚖️ Gravity</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">Sound-reactive</h2>
+      <button onclick="ensureAudio()">🎤 ENABLE MIC</button>
+    </div>
+    <div class="mic-meter">
+      <div style="font-weight:700;font-size:.85em">MIC</div>
+      <div class="vu-bar"><div id="vuFill" class="vu-fill"></div></div>
+      <div class="mic-info"><div id="micDb">-∞ dB</div><div id="micRms">0.000</div></div>
+    </div>
+    <div class="slider-group">
+      <label>Mic sensitivity</label>
+      <input type="range" id="micGain" min="0.1" max="10" step="0.1" value="1.0" oninput="setText('gainVal',this.value+'x')">
+      <div class="val" id="gainVal">1.0x</div>
+    </div>
+    <div class="grid" id="soundGrid">
+      <button onclick="setPattern('musicKick',this)">🥁 Kick Blast</button>
+      <button onclick="setPattern('musicBass',this)">📢 Bass React</button>
+      <button onclick="setPattern('musicMelody',this)">🎶 Melody Chase</button>
+      <button onclick="setPattern('musicSpectra',this)">🌈 Spectra</button>
+      <button onclick="setPattern('musicPulse',this)">💫 Beat Pulse</button>
+      <button onclick="setPattern('musicWave',this)">〰️ Wave Ripple</button>
+      <button onclick="setPattern('musicFlash',this)">⚡ Transient</button>
+      <button onclick="setPattern('musicVU',this)">📊 Strip VU</button>
+    </div>
+    <p class="note">Sound &amp; motion patterns are streamed like the others — enable the mic/sensors first.</p>
+  </div>
+</section>
+
+<nav id="bottomNav">
+  <button class="active-pattern" data-tab="connect" onclick="switchTab('connect',this)">🔗 Connect</button>
+  <button data-tab="onboard" onclick="switchTab('onboard',this)">🎛️ Onboard</button>
+  <button data-tab="patterns" onclick="switchTab('patterns',this)">🌈 Patterns</button>
+  <button data-tab="sound" onclick="switchTab('sound',this)">🎤 Sound</button>
+</nav><script>
+// ---------- Protocol constants (mirror of firmware poi_comm_code_t) ----------
+const PREFIX = 0xD0;
+const CC = {
+  SET_BRIGHTNESS: 2, SET_PATTERN: 4, SET_PATTERN_SLOT: 5, SET_PATTERN_ALL: 6,
+  SET_BANK: 7, SET_BANK_ALL: 8, GET_FW_VERSION: 9, SET_BRIGHTNESS_OPTION: 16,
+  SET_SPEED_OPTION: 18, SET_PATTERN_SHUFFLE_DURATION: 20, START_STREAM: 21,
+  STOP_STREAM: 22, GET_CONFIG: 23, STREAM_DATA: 24, SET_ANIMATION: 25
+};
+const STREAM_HZ = 300;          // fixed radio rate, not user-adjustable
+const PIXELS = 20;              // LED count of the Open Pixel Poi strip
+const PACKET_SIZE = 4;          // frames per BLE packet
+const BLE_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const CHR_WRITE = '6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const CHR_READ  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
+// ---------- State ----------
+let devices = [], isStreaming = false, loopId = 0;
+let activePattern = 'fire', activePalette = 0;
+let currentTab = 'connect';
+let virtualTime = 0, lastRealTime = 0, activeBuffer = null;
+let renderBrightness = 0.05;
+let motionData = { x:0, y:0, z:0, accel:0, alpha:0, beta:0, gamma:0 };
+let audioCtx = null, analyzer = null, aData = null;
+let bassHistory = [], energyHistory = [], bassEnvelope = 0, transientEnvelope = 0;
+let smoothedCentroid = 0, maxSeenRms = 0.1;
+
+// ---------- Palettes (circular RGB stops; hue of pattern is mapped through them) ----------
+const PALETTES = [
+  { name:'🎨 Native',   stops:null },
+  { name:'🍂 Autumn',   stops:[[140,40,10],[220,110,25],[190,60,15],[120,30,10]] },
+  { name:'🌅 California',stops:[[255,90,20],[255,160,40],[230,50,30],[180,40,20]] },
+  { name:'🌲 Forest',   stops:[[30,120,40],[90,180,60],[20,90,45],[60,150,50]] },
+  { name:'🌊 Ocean',    stops:[[10,80,200],[30,170,220],[10,50,150],[60,200,230]] },
+  { name:'🌋 Lava',     stops:[[255,60,10],[180,20,5],[255,140,20],[120,10,5]] },
+  { name:'🌌 Aurora',   stops:[[40,220,140],[80,120,240],[160,60,220],[40,180,200]] },
+  { name:'🤖 Cyber',    stops:[[255,0,180],[0,220,255],[140,0,255],[0,255,160]] },
+  { name:'🍬 Candy',    stops:[[255,140,190],[255,200,140],[170,220,255],[255,170,220]] },
+  { name:'❄️ Ice',      stops:[[180,230,255],[120,190,255],[240,250,255],[90,160,250]] },
+  { name:'🌇 Sunset',   stops:[[255,120,40],[255,60,90],[150,50,180],[255,170,60]] },
+  { name:'🌈 Rainbow',  stops:[[255,0,0],[255,160,0],[255,255,0],[0,200,0],[0,160,255],[80,0,200],[200,0,200]] }
+];
+const paletteHues = PALETTES.map(p => p.stops ? p.stops.map(s => rgbToHue(s[0],s[1],s[2])) : null);
+
+// ---------- Helpers ----------
+const el = id => document.getElementById(id);
+const setText = (id, txt) => { const e = el(id); if (e) e.innerText = txt; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clampByte = v => Math.max(0, Math.min(255, Math.round(v)));
+function rgbToHue(r, g, b) {
+  r/=255; g/=255; b/=255;
+  const mx = Math.max(r,g,b), mn = Math.min(r,g,b), d = mx-mn;
+  if (d === 0) return 0;
+  let h;
+  if (mx === r) h = ((g-b)/d) % 6;
+  else if (mx === g) h = (b-r)/d + 2;
+  else h = (r-g)/d + 4;
+  return ((h*60)+360)%360;
+}
+function hsvToRgb(h,s,v){ h=((h%360)+360)%360; const i=Math.floor(h/60), f=h/60-i, p=v*(1-s), q=v*(1-f*s), t=v*(1-(1-f)*s); return [[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i%6].map(x=>x*255); }
+function rgbToHsv(r,g,b){ r/=255;g/=255;b/=255; const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn; let h=0; if(d){ if(mx===r)h=((g-b)/d)%6; else if(mx===g)h=(b-r)/d+2; else h=(r-g)/d+4; h*=60; if(h<0)h+=360; } return [h, mx? d/mx : 0, mx]; }
+// Remap a pattern pixel through the active palette (hue wheel -> palette gradient, keep brightness)
+function applyPalette(rgb) {
+  const hues = paletteHues[activePalette];
+  if (!hues) return rgb;
+  const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2]);
+  if (v <= 0.01) return [0,0,0];
+  const n = hues.length, pos = (h/360)*n, i0 = Math.floor(pos)%n, i1 = (i0+1)%n, f = pos-Math.floor(pos);
+  const c = PALETTES[activePalette].stops;
+  const mix = [0,1,2].map(k => c[i0][k]*(1-f) + c[i1][k]*f);
+  return mix.map(x => x*v);
+}
+
+// ---------- Tabs ----------
+function switchTab(name, btn) {
+  currentTab = name;
+  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('visible', s.id === 'tab-'+name));
+  document.querySelectorAll('#bottomNav button').forEach(b => b.classList.toggle('active-pattern', b.dataset.tab === name));
+  updateStreamUI();
+}
+
+// ---------- BLE connect ----------
+async function scanForDevice() {
+  try {
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'Open Pixel Poi' }],
+      optionalServices: [BLE_SERVICE]
+    });
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(BLE_SERVICE);
+    const charWrite = await service.getCharacteristic(CHR_WRITE);
+    const charRead = await service.getCharacteristic(CHR_READ);
+    const idx = devices.length;
+    const obj = { device, charWrite, charRead, name: device.name || 'Open Pixel Poi', active: true, info: null };
+    devices.push(obj);
+    device.addEventListener('gattserverdisconnected', () => { renderSquad(); updateStatusPill(); });
+    renderSquad(); updateStatusPill();
+    requestDeviceInfo(obj, idx);
+    requestFwVersion();
+  } catch (e) { console.warn(e); alert('BLE pairing failed: ' + (e && e.message ? e.message : e)); }
+}
+function removeDevice(idx) {
+  try { devices[idx].device.gatt.disconnect(); } catch (e) {}
+  devices.splice(idx, 1); renderSquad(); updateStatusPill();
+}
+function disconnectAll() {
+  isStreaming = false; el('btnStart').innerText = '▶ START STREAM';
+  devices.forEach(d => { try { d.device.gatt.disconnect(); } catch (e) {} });
+  devices = []; renderSquad(); updateStatusPill();
+}
+function updateStatusPill() {
+  const pill = el('statusPill');
+  const n = devices.filter(d => d.active).length;
+  pill.innerText = n ? n + ' POI connected' : 'no device';
+  pill.classList.toggle('on', n > 0);
+}
+
+// ---------- Device info / FW version ----------
+async function sendCmd(d, bytes) { await d.charWrite.writeValue(new Uint8Array(bytes)); }
+async function requestDeviceInfo(d, idx) {
+  try {
+    await sendCmd(d, [PREFIX, CC.GET_CONFIG, 0x01]);
+    await sleep(250);
+    const val = await d.charRead.readValue();
+    parseDeviceInfo(new Uint8Array(val.buffer), idx);
+  } catch (e) { console.error('Read Error:', e); }
+}
+function parseDeviceInfo(bytes, idx) {
+  if (bytes.length < 12) { console.warn('incomplete config packet', bytes.length); return; }
+  const info = {
+    leds: bytes[2], ver: bytes[3],
+    frames: (bytes[4] << 8) | bytes[5],
+    hwLimit: (bytes[6] << 8) | bytes[7],
+    battery: (bytes[8] << 8) | bytes[9],
+    storage: (bytes[10] << 8) | bytes[11]
+  };
+  // shuffle state (firmware reports it since the explicit-set update)
+  if (bytes.length >= 16) {
+    info.shuffleSlots = bytes[12] === 1;
+    info.shuffleBanks = bytes[13] === 1;
+    info.shuffleSec = (bytes[14] << 8) | bytes[15];
+    const cbS = el('shuffleSlots'), cbB = el('shuffleBanks'), sec = el('shuffleSec');
+    if (cbS) cbS.checked = info.shuffleSlots;
+    if (cbB) cbB.checked = info.shuffleBanks;
+    if (sec && info.shuffleSec > 0) sec.value = info.shuffleSec;
+  }
+  if (devices[idx]) { devices[idx].info = info; renderSquad(); }
+}
+async function requestFwVersion() {
+  for (const d of devices.filter(x => x.active)) {
+    try {
+      await sendCmd(d, [PREFIX, CC.GET_FW_VERSION]);
+      await sleep(250);
+      const val = await d.charRead.readValue();
+      const b = new Uint8Array(val.buffer);
+      if (b.length >= 6 && b[0] === PREFIX) setText('fwVal', 'fw v' + b[2] + '.' + b[3] + '.' + b[4]);
+    } catch (e) { console.warn('fw read failed', e); }
+  }
+}
+function renderSquad() {
+  const list = el('deviceSquadList'); if (!list) return;
+  list.innerHTML = devices.length === 0 ? '<div class="muted">No POI connected yet.</div>' : '';
+  devices.forEach((d, idx) => {
+    const item = document.createElement('div');
+    item.className = 'device-item';
+    let stats = '<div class="muted" style="font-size:.8em;padding:4px">Not read</div>';
+    if (d.info) {
+      const st = d.info.storage > 1024 ? (d.info.storage/1024).toFixed(1)+'MB' : d.info.storage+'KB';
+      stats = `<div class="device-stats">
+        <div class="stat-box"><span class="stat-label">LEDS</span><span class="stat-val">${d.info.leds}</span></div>
+        <div class="stat-box"><span class="stat-label">BATT</span><span class="stat-val">${(d.info.battery/100).toFixed(2)}V</span></div>
+        <div class="stat-box"><span class="stat-label">DISK</span><span class="stat-val">${st}</span></div>
+      </div>`;
+    }
+    item.innerHTML = `
+      <div class="device-header">
+        <input type="checkbox" ${d.active ? 'checked' : ''} onchange="devices[${idx}].active=this.checked;updateStatusPill()">
+        <div class="device-status ${d.device.gatt.connected ? 'status-on' : ''}"></div>
+        <div style="flex:1;font-weight:700">${d.name}</div>
+        <button style="min-height:36px;font-size:.72em" onclick="requestDeviceInfo(devices[${idx}],${idx})">INFO</button>
+        <button class="danger" style="min-height:36px;font-size:.72em" onclick="removeDevice(${idx})">X</button>
+      </div>${stats}`;
+    list.appendChild(item);
+  });
+}
+
+// ---------- Device controls ----------
+function onboardBrightnessPercent() {
+  const raw = parseInt(el('onboardBrightness').value, 10);
+  return Math.min(80, Math.max(0, Number.isFinite(raw) ? raw : 0));
+}
+function updateOnboardBrightness() { setText('onboardBrVal', onboardBrightnessPercent() + '%'); }
+async function sendOnboardBrightness() {
+  const value = Math.round(onboardBrightnessPercent() * 255 / 100);
+  updateOnboardBrightness();
+  for (const d of devices.filter(x => x.active)) {
+    try { await sendCmd(d, [PREFIX, CC.SET_BRIGHTNESS, value]); } catch (e) { console.warn(e); }
+  }
+}
+function buildSpeedGrid() {
+  const g = el('speedGrid'); g.innerHTML = '';
+  for (let i = 0; i < 6; i++) {
+    const b = document.createElement('button');
+    b.style.minHeight = '38px'; b.style.minWidth = '44px';
+    b.innerText = String(i + 1);
+    if (i === 2) b.classList.add('active-pattern');
+    b.onclick = () => { setSpeedGear(i, b); };
+    g.appendChild(b);
+  }
+}
+async function setSpeedGear(i, btn) {
+  el('speedGrid').querySelectorAll('button').forEach(b => b.classList.remove('active-pattern'));
+  if (btn) btn.classList.add('active-pattern');
+  for (const d of devices.filter(x => x.active)) {
+    try { await sendCmd(d, [PREFIX, CC.SET_SPEED_OPTION, i]); } catch (e) { console.warn(e); }
+  }
+}
+</script><script>
+// ---------- Onboard animations (firmware implements exactly 4) ----------
+async function setOnboardAnim(id, btn) {
+  if (isStreaming) await toggleStream();
+  document.querySelectorAll('#patternGrid button, #soundGrid button, #motionGrid button').forEach(b => b.classList.remove('active-pattern'));
+  const grid = el('onboardGrid');
+  grid.querySelectorAll('button').forEach(b => b.classList.remove('active-pattern'));
+  if (btn) btn.classList.add('active-pattern');
+  for (const d of devices.filter(x => x.active)) {
+    try { await sendCmd(d, [PREFIX, CC.SET_ANIMATION, id]); } catch (e) { console.warn(e); }
+  }
+}
+
+// ---------- Shuffle (explicit set: firmware codes 26 / 27, duration 20) ----------
+async function setShuffleState(which, on) {
+  const code = which === 'slots' ? 26 : 27;
+  for (const d of devices.filter(x => x.active)) {
+    try { await sendCmd(d, [PREFIX, code, on ? 1 : 0]); } catch (e) { console.warn(e); }
+  }
+}
+async function sendShuffleDuration() {
+  let sec = parseInt(el('shuffleSec').value, 10);
+  if (!Number.isFinite(sec)) sec = 6;
+  sec = Math.min(3600, Math.max(1, sec));
+  el('shuffleSec').value = sec;
+  for (const d of devices.filter(x => x.active)) {
+    try { await sendCmd(d, [PREFIX, CC.SET_PATTERN_SHUFFLE_DURATION, sec]); } catch (e) { console.warn(e); }
+  }
+}
+
+// ---------- Bank / slot buttons (tap = select immediately) ----------
+let selBank = 1, selSlot = 2;
+function buildBankSlotButtons() {
+  const br = el('bankRow'), sr = el('slotRow');
+  br.innerHTML = ''; sr.innerHTML = '';
+  for (let b = 0; b < 3; b++) {
+    const btn = document.createElement('button');
+    btn.style.minWidth = '52px'; btn.innerText = String(b);
+    if (b === selBank) btn.classList.add('active-pattern');
+    btn.onclick = () => setBankSlot(b, selSlot);
+    br.appendChild(btn);
+  }
+  for (let s = 0; s < 5; s++) {
+    const btn = document.createElement('button');
+    btn.style.minWidth = '46px'; btn.innerText = String(s);
+    if (s === selSlot) btn.classList.add('active-pattern');
+    btn.onclick = () => setBankSlot(selBank, s);
+    sr.appendChild(btn);
+  }
+}
+async function setBankSlot(bank, slot) {
+  selBank = bank; selSlot = slot;
+  buildBankSlotButtons();
+  for (const d of devices.filter(x => x.active)) {
+    try { await sendCmd(d, [PREFIX, CC.SET_BANK, bank]); await sendCmd(d, [PREFIX, CC.SET_PATTERN_SLOT, slot]); } catch (e) { console.warn(e); }
+  }
+  setText('uploadStatus', 'selected bank ' + bank + ' / slot ' + slot);
+}
+
+// ---------- Onboard pattern source (dedicated image upload) ----------
+let onboardBuffer = null;
+function processOnboardImage(input) {
+  const file = input.files && input.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = el('onboardCanvas'); if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const targetWidth = Math.min(900, Math.max(1, Math.round(img.width * (PIXELS / img.height))));
+      canvas.width = targetWidth; canvas.height = PIXELS;
+      ctx.clearRect(0, 0, targetWidth, PIXELS);
+      ctx.drawImage(img, 0, 0, targetWidth, PIXELS);
+      try { onboardBuffer = ctx.getImageData(0, 0, targetWidth, PIXELS); } catch (e) { onboardBuffer = null; }
+      setText('uploadStatus', 'image loaded (' + targetWidth + 'x' + PIXELS + ')');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+function seedOnboardCanvas() {
+  const canvas = el('onboardCanvas'); if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  canvas.width = 120; canvas.height = PIXELS;
+  for (let x = 0; x < canvas.width; x++) {
+    const c = hsvToRgb(x * 3, 1, 1);
+    ctx.fillStyle = 'rgb(' + (c[0] | 0) + ',' + (c[1] | 0) + ',' + (c[2] | 0) + ')';
+    ctx.fillRect(x, 0, 1, PIXELS);
+  }
+  try { onboardBuffer = ctx.getImageData(0, 0, canvas.width, PIXELS); } catch (e) { onboardBuffer = null; }
+}
+
+// ---------- Pattern upload (multipart, firmware CC 4) ----------
+// Wire format: first packet = [0xD0, 0x04] + data; middle packets raw;
+// last packet ends with 0xD1. Middle packets must NOT end with 0xD1.
+async function uploadOnboardPattern() {
+  if (!onboardBuffer) { setText('uploadStatus', 'upload an image first'); return; }
+  const targets = devices.filter(x => x.active);
+  if (!targets.length) { setText('uploadStatus', 'no POI connected'); return; }
+  const w = onboardBuffer.width, h = PIXELS;
+  const payload = new Uint8Array(3 + w * h * 3);
+  payload[0] = h; payload[1] = (w >> 8) & 0xFF; payload[2] = w & 0xFF;
+  for (let i = 0; i < w * h; i++) {
+    payload[3 + i*3]     = onboardBuffer.data[i*4];
+    payload[3 + i*3 + 1] = onboardBuffer.data[i*4+1];
+    payload[3 + i*3 + 2] = onboardBuffer.data[i*4+2];
+  }
+  const CH = 198;
+  // Split payload into chunks. A middle chunk must not end with 0xD1
+  // (firmware would treat it as final) and must not start with 0xD0
+  // (firmware would parse it as a new command header).
+  const chunks = [];
+  for (let a = 0; a < payload.length;) {
+    let b = Math.min(a + CH, payload.length);
+    if (b < payload.length && payload[b-1] === 0xD1) b -= 1;
+    if (b - a > 1 && payload[a] === 0xD0) b = a + 1; // isolate leading 0xD0 byte
+    chunks.push(payload.slice(a, b));
+    a = b;
+  }
+  // mark last chunk as final (append 0xD1)
+  const last = chunks.pop();
+  const finalChunk = new Uint8Array(last.length + 1);
+  finalChunk.set(last); finalChunk[last.length] = 0xD1;
+
+  // set bank/slot first so the firmware writes to the right file
+  const bank = selBank, slot = selSlot;
+  for (const d of targets) { await sendCmd(d, [PREFIX, CC.SET_BANK, bank]); await sendCmd(d, [PREFIX, CC.SET_PATTERN_SLOT, slot]); }
+
+  setText('uploadStatus', 'uploading…');
+  try {
+    for (let i = 0; i < chunks.length; i++) {
+      let pkt;
+      if (i === 0) { pkt = new Uint8Array(2 + chunks[0].length); pkt[0] = PREFIX; pkt[1] = CC.SET_PATTERN; pkt.set(chunks[0], 2); }
+      else pkt = chunks[i];
+      await Promise.all(targets.map(d => d.charWrite.writeValue(pkt)));
+      setText('uploadStatus', 'uploading… ' + Math.round(100 * i / chunks.length) + '%');
+      await sleep(20);
+    }
+    await Promise.all(targets.map(d => d.charWrite.writeValue(finalChunk)));
+    setText('uploadStatus', 'uploaded ' + w + 'x' + h + ' to bank ' + bank + ' slot ' + slot);
+  } catch (e) {
+    console.warn(e); setText('uploadStatus', 'upload failed: ' + e.message);
+  }
+}
+
+// ---------- Pattern content (text / image) ----------
+function updateTextBuffer() {
+  const canvas = el('canvasPreview'); if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const txt = el('poiText') ? el('poiText').value : ' ';
+  const vOff = el('vOffset') ? parseInt(el('vOffset').value) : 6;
+  const vStr = el('vStretch') ? parseInt(el('vStretch').value) : 32;
+  const tmp = document.createElement('canvas'); const tctx = tmp.getContext('2d');
+  tctx.font = "900 60px 'Arial Black', sans-serif";
+  const w = Math.min(900, Math.max(8, Math.ceil(tctx.measureText(txt).width) + 10));
+  tmp.width = w; tmp.height = 100;
+  tctx.fillStyle = el('bgColor') ? el('bgColor').value : '#000'; tctx.fillRect(0, 0, w, 100);
+  tctx.fillStyle = el('textColor') ? el('textColor').value : '#fff';
+  tctx.font = "900 60px 'Arial Black', sans-serif"; tctx.textBaseline = 'top';
+  tctx.fillText(txt, 0, 0);
+  canvas.width = w; canvas.height = PIXELS;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tmp, 0, vOff, w, vStr, 0, 0, w, PIXELS);
+  try { activeBuffer = ctx.getImageData(0, 0, w, PIXELS); } catch (e) { activeBuffer = null; }
+}
+function processImage(input) {
+  const file = input.files && input.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = el('canvasPreview'); if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const targetWidth = Math.min(900, Math.max(1, Math.round(img.width * (PIXELS / img.height))));
+      canvas.width = targetWidth; canvas.height = PIXELS;
+      ctx.clearRect(0, 0, targetWidth, PIXELS);
+      ctx.drawImage(img, 0, 0, targetWidth, PIXELS);
+      try { activeBuffer = ctx.getImageData(0, 0, targetWidth, PIXELS); } catch (e) { activeBuffer = null; }
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+</script><script>
+// ---------- Pattern engine (browser-rendered, streamed to the POI) ----------
+const Patterns = {
+  fire:    (t,i,br) => hsvToRgb(18 + Math.abs(Math.sin(t*3 + i*0.2))*60, 1, br*(0.3 + 0.3*Math.random())),
+  lava:    (t,i,br) => hsvToRgb(5 + 15*Math.sin(t*0.5 + i*0.15) + 10*Math.sin(t*1.7 + i*0.4), 0.95, br*(0.4 + 0.4*Math.sin(i*0.3 + t))),
+  ocean:   (t,i,br) => hsvToRgb(200 + 40*Math.sin(t*0.9 + i*0.3), 0.8, br),
+  forest:  (t,i,br) => hsvToRgb(100 + 30*Math.sin(t*0.6 + i*0.25), 0.9, br*0.8),
+  aurora:  (t,i,br) => hsvToRgb(150 + 100*Math.sin(t*0.25 + i*0.2), 0.85, br*(0.5 + 0.5*Math.sin(t+i*0.1))),
+  cyber:   (t,i,br) => hsvToRgb((i*12 + t*90) % 360 > 180 ? 300 : 185, 1, br*(0.5 + 0.5*Math.sin(i*0.8 + t*4))),
+  plasma:  (t,i,br) => {
+    const v = Math.sin(i*0.12 + t) + Math.sin((i*0.1 + t*0.6)/2) + Math.sin((i*0.08*Math.sin(t/2) + t/3));
+    return hsvToRgb((v+3)*50, 1, br * 0.7);
+  },
+  bufferMode: (t,i,br) => {
+    if (!activeBuffer) return [0,0,0];
+    const col = Math.floor(t * 100) % activeBuffer.width;
+    const idx = (i * activeBuffer.width + col) * 4;
+    return [activeBuffer.data[idx]*br, activeBuffer.data[idx+1]*br, activeBuffer.data[idx+2]*br];
+  },
+  motionTracer: (t,i,br) => {
+    const intensity = Math.min(1, motionData.accel / 20);
+    const hue = (motionData.alpha + i * 2) % 360;
+    return hsvToRgb(hue, 1, intensity * br);
+  },
+  gravityFill: (t,i,br) => {
+    const tilt = (motionData.beta + 90) / 180;
+    const threshold = Math.floor(tilt * PIXELS);
+    const hue = (motionData.gamma + 90) * 2;
+    return i < threshold ? hsvToRgb(hue, 1, br) : [0,0,0];
+  },
+  spinSpeed: (t,i,br) => {
+    const speed = Math.abs(motionData.alpha) * 0.1;
+    return hsvToRgb((t * speed + i * 10) % 360, 1, br);
+  },
+  musicKick: (t,i,br,f) => {
+    const syncTime = t*2 + f.bassEnvelope*15;
+    const hue = (i*2 + syncTime*40) % 360;
+    const pump = 0.1 + f.bassEnvelope*0.9;
+    return hsvToRgb(hue, 1, pump * br);
+  },
+  musicBass: (t,i,br,f) => {
+    const bassVal = f.bassEnvelope;
+    return [(20 + bassVal*235)*br, 0, (60 + bassVal*40)*br];
+  },
+  musicMelody: (t,i,br,f) => {
+    const mid = Math.min(1, f.midVal * 0.8);
+    const hue = (t*50 + i*5 + mid*100) % 360;
+    return hsvToRgb(hue, 0.8, (0.1 + mid*0.9) * br);
+  },
+  musicSpectra: (t,i,br,f) => {
+    const pos = i / PIXELS;
+    let hue, intensity;
+    if (pos < 0.33) { hue = 0;   intensity = f.bassEnvelope; }
+    else if (pos < 0.66) { hue = 120; intensity = f.midVal; }
+    else { hue = 240; intensity = f.transientEnvelope; }
+    return hsvToRgb(hue + t*10, 0.9, (0.2 + intensity*0.8) * br);
+  },
+  musicPulse: (t,i,br,f) => {
+    const energy = Math.min(1, f.rms * 1.5);
+    const baseHue = 240 - energy*240;
+    const sat = 1.0 - (energy > 0.9 ? (energy - 0.9)*5 : 0);
+    return hsvToRgb(baseHue, sat, energy * br);
+  },
+  musicWave: (t,i,br,f) => {
+    const wave = Math.sin(i*0.4 - t*8) * 0.5 + 0.5;
+    const hue = (f.centroid*360 + wave*60) % 360;
+    return hsvToRgb(hue, 0.9, (0.2 + f.rms*0.8) * br);
+  },
+  musicFlash: (t,i,br,f) => {
+    const mix = Math.pow(f.transientEnvelope, 2);
+    const baseHue = (t*20) % 360;
+    return hsvToRgb(baseHue*(1-mix) + ((baseHue+120)%360)*mix, 0.8, br);
+  },
+  musicVU: (t,i,br,f) => {
+    const level = i / PIXELS;
+    const active = level < f.rms * 1.5;
+    return hsvToRgb(35 + level*20, 1, active ? br : br*0.05);
+  }
+};
+const AUDIO_MODES = ['musicKick','musicBass','musicMelody','musicSpectra','musicPulse','musicWave','musicFlash','musicVU'];
+const MOTION_MODES = ['motionTracer','gravityFill','spinSpeed'];
+
+// ---------- Audio ----------
+async function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { console.warn('Web Audio API not supported'); return false; }
+  }
+  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  if (!analyzer) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      analyzer = audioCtx.createAnalyser();
+      analyzer.fftSize = 512; analyzer.smoothingTimeConstant = 0.82;
+      aData = new Uint8Array(analyzer.frequencyBinCount);
+      const src = audioCtx.createMediaStreamSource(s); src.connect(analyzer);
+      bassHistory = []; bassEnvelope = 0; transientEnvelope = 0; smoothedCentroid = 0;
+    } catch (e) {
+      console.warn('Mic access denied or failed', e);
+      alert('Microphone access is required for these patterns.');
+      return false;
+    }
+  }
+  return true;
+}
+function computeAudioFeatures_local() {
+  if (!analyzer || !aData) return { rms:0, bass:0, midVal:0, centroid:0, bassEnvelope:0, transientEnvelope:0 };
+  analyzer.getByteFrequencyData(aData);
+  const bins = aData.length;
+  const gain = el('micGain') ? parseFloat(el('micGain').value) : 1.0;
+  let rms = 0; const amps = new Float32Array(bins);
+  for (let i = 0; i < bins; i++) { amps[i] = (aData[i]/255)*gain; rms += amps[i]*amps[i]; }
+  rms = Math.sqrt(rms/bins);
+  if (rms > maxSeenRms) maxSeenRms = rms; else maxSeenRms *= 0.996;
+  maxSeenRms = Math.max(0.05, maxSeenRms);
+  const normRMS = Math.min(1.0, rms / maxSeenRms);
+  const bassEnd = Math.max(1, Math.floor(bins*0.12));
+  const midEnd = Math.max(bassEnd+1, Math.floor(bins*0.5));
+  let bass = 0, mid = 0, weightSum = 0, centroid = 0;
+  for (let i = 0; i < bins; i++) {
+    const v = amps[i];
+    if (i < bassEnd) bass += v; else if (i < midEnd) mid += v;
+    centroid += i*v; weightSum += v;
+  }
+  bass /= Math.max(1, bassEnd);
+  centroid = weightSum > 0 ? (centroid/weightSum)/bins : 0;
+  smoothedCentroid = smoothedCentroid*0.86 + centroid*0.14;
+  bassHistory.push(bass); if (bassHistory.length > 48) bassHistory.shift();
+  if (bass > Math.max(0.01, bassHistory.reduce((a,b)=>a+b,0)/bassHistory.length * 1.5)) bassEnvelope = Math.max(bassEnvelope, Math.min(1, bass/maxSeenRms));
+  else bassEnvelope *= 0.92;
+  if (normRMS > transientEnvelope) transientEnvelope = normRMS; else transientEnvelope *= 0.88;
+  const vuFill = el('vuFill'); if (vuFill) vuFill.style.width = Math.min(100, rms*100) + '%';
+  setText('micDb', rms > 0 ? (20*Math.log10(rms)).toFixed(1) + ' dB' : '-∞ dB');
+  setText('micRms', rms.toFixed(3));
+  return { rms: normRMS, bass: Math.min(1, bass/maxSeenRms), midVal: mid, centroid: smoothedCentroid, bassEnvelope, transientEnvelope };
+}
+
+// ---------- Motion sensors ----------
+async function ensureSensors() {
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    try { const r = await DeviceMotionEvent.requestPermission(); if (r !== 'granted') return alert('Permission denied'); }
+    catch (e) { console.error(e); }
+  }
+  window.addEventListener('devicemotion', e => {
+    const acc = e.accelerationIncludingGravity; if (!acc) return;
+    motionData.x = acc.x; motionData.y = acc.y; motionData.z = acc.z;
+    motionData.accel = Math.sqrt(acc.x**2 + acc.y**2 + acc.z**2);
+  });
+  window.addEventListener('deviceorientation', e => {
+    motionData.alpha = e.alpha; motionData.beta = e.beta; motionData.gamma = e.gamma;
+  });
+  alert('Sensors active! Move your phone.');
+}
+
+// ---------- Pattern selection ----------
+function setPattern(p, btn) {
+  activePattern = p;
+  document.querySelectorAll('#patternGrid button, #soundGrid button, #motionGrid button, #onboardGrid button').forEach(b => b.classList.remove('active-pattern'));
+  if (btn) btn.classList.add('active-pattern');
+  el('tab-povText').style.display = (p === 'povText') ? 'block' : 'none';
+  el('tab-image').style.display = (p === 'image') ? 'block' : 'none';
+  if (p === 'povText') updateTextBuffer();
+  if (AUDIO_MODES.includes(p)) ensureAudio();
+  if (MOTION_MODES.includes(p)) ensureSensors();
+  // make it obvious that streamed patterns need an active stream
+  if (!isStreaming && (AUDIO_MODES.includes(p) || MOTION_MODES.includes(p))) {
+    const b = el('streamBanner');
+    b.classList.add('attention');
+    setTimeout(() => b.classList.remove('attention'), 1800);
+  }
+}
+function setPalette(i, btn) {
+  activePalette = i;
+  el('paletteGrid').querySelectorAll('button').forEach(b => b.classList.remove('active-pattern'));
+  if (btn) btn.classList.add('active-pattern');
+}
+function onBrightness(input) {
+  // same scale as onboard brightness: 0-80%, linear, capped like normal mode
+  let pct = parseInt(input.value, 10);
+  if (!Number.isFinite(pct)) pct = 0;
+  pct = Math.min(80, Math.max(0, pct));
+  input.value = pct;
+  renderBrightness = pct / 100;
+  setText('brVal', pct + '%');
+}
+
+// ---------- Streaming ----------
+async function streamLoop(id) {
+  if (!isStreaming || id !== loopId) return;
+  const now = Date.now()/1000, delta = now - lastRealTime;
+  lastRealTime = now;
+  const speed = parseFloat(el('globalSpeed').value);
+  const br = renderBrightness;
+  virtualTime += delta * speed;
+  const mega = new Uint8Array(2 + PIXELS*3*PACKET_SIZE);
+  mega[0] = PREFIX; mega[1] = CC.STREAM_DATA;
+  const features = AUDIO_MODES.includes(activePattern) ? computeAudioFeatures_local() : null;
+  const isBuf = ['povText','image'].includes(activePattern);
+  for (let f = 0; f < PACKET_SIZE; f++) {
+    const vt = virtualTime + f*(1.0/STREAM_HZ)*speed;
+    for (let i = 0; i < PIXELS; i++) {
+      let rgb;
+      if (isBuf) rgb = Patterns.bufferMode(vt, i, br);
+      else if (MOTION_MODES.includes(activePattern)) rgb = Patterns[activePattern](vt, i, br);
+      else rgb = (Patterns[activePattern] || Patterns.fire)(vt, i, br, features);
+      rgb = applyPalette(rgb);
+      const off = 2 + f*PIXELS*3 + i*3;
+      mega[off] = clampByte(rgb[0]); mega[off+1] = clampByte(rgb[1]); mega[off+2] = clampByte(rgb[2]);
+    }
+  }
+  try {
+    const targets = devices.filter(d => d.active);
+    if (!targets.length) { isStreaming = false; updateStreamUI(); return; }
+    await Promise.all(targets.map(d => d.charWrite.writeValue(mega)));
+    if (isStreaming) {
+      const msPerPacket = (1000/STREAM_HZ)*PACKET_SIZE;
+      setTimeout(() => streamLoop(id), Math.max(1, msPerPacket - 2));
+    }
+  } catch (e) {
+    console.warn('stream error', e);
+    isStreaming = false; updateStreamUI();
+  }
+}
+async function toggleStream() {
+  if (!isStreaming) {
+    const targets = devices.filter(d => d.active);
+    if (!targets.length) return alert('Select at least one POI!');
+    if (AUDIO_MODES.includes(activePattern)) { if (!await ensureAudio()) return; }
+    virtualTime = 0; lastRealTime = Date.now()/1000;
+    try {
+      for (const d of targets) await sendCmd(d, [PREFIX, CC.START_STREAM, (STREAM_HZ>>8)&0xFF, STREAM_HZ&0xFF]);
+    } catch (e) { console.warn('start write failed', e); }
+    isStreaming = true;
+    updateStreamUI();
+    streamLoop(++loopId);
+  } else {
+    isStreaming = false;
+    const stops = devices.filter(d => d.device.gatt.connected)
+      .map(d => d.charWrite.writeValue(new Uint8Array([PREFIX, CC.STOP_STREAM])).catch(e => console.warn(e)));
+    await Promise.all(stops);
+    updateStreamUI();
+  }
+}
+function updateStreamUI() {
+  const label = isStreaming ? '⏹ STOP STREAM' : '▶ START STREAM';
+  const a = el('btnStart'), b = el('btnStartSound');
+  if (a) a.innerText = label;
+  if (b) b.innerText = label;
+  const banner = el('streamBanner');
+  if (banner) banner.hidden = isStreaming || !(currentTab === 'patterns' || currentTab === 'sound');
+}
+
+// ---------- Init ----------
+function buildPaletteGrid() {
+  const g = el('paletteGrid'); g.innerHTML = '';
+  PALETTES.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.innerText = p.name;
+    if (i === 0) b.classList.add('active-pattern');
+    b.onclick = () => setPalette(i, b);
+    g.appendChild(b);
+  });
+}
+buildSpeedGrid();
+buildPaletteGrid();
+buildBankSlotButtons();
+seedOnboardCanvas();
+updateTextBuffer();
+updateStreamUI();
+onBrightness(el('brightness'));
+</script>
+</body>
+</html>
