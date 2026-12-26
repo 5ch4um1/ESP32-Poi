@@ -65,7 +65,7 @@
 
 <main>
   <section class="card" id="addrCard">
-    <h2>Pois — connect up to two</h2>
+    <h2>Poi — connect up to two</h2>
     <div class="row">
       <span class="tag">A</span>
       <input type="text" id="poiAddrA" class="grow" placeholder="Poi A address, e.g. 10.0.0.128" spellcheck="false" autocomplete="off" autocapitalize="off">
@@ -77,11 +77,11 @@
       <span class="msg" id="stB"></span>
     </div>
     <div class="row" style="margin-top:8px">
-      <button id="findBtn" class="small">Find pois</button>
+      <button id="findBtn" class="small">Find poi</button>
       <span class="msg grow" id="findMsg"></span>
     </div>
     <div class="aps" id="findResults" hidden></div>
-    <p class="note"><b>Find pois</b> lists every poi on this Wi-Fi network — connected pois announce themselves and the list updates live, new pois appear by themselves. Tap a poi to connect it to the first free slot (A, then B) — the controls below apply to <b>all connected pois</b>. Nothing found? Enter addresses manually (router client list; the firmware prints it on the serial console at boot; <b>192.168.4.1</b> on a poi's PoiSetup network). Finding needs the hosted https page plus an IPv4 internet connection. Chrome/Edge will ask for <b>Local Network Access</b> on first connect — press <b>Allow</b>. Older browsers block http/ws from an https page: open the poi's own page instead.</p>
+    <p class="note"><b>Find poi</b> lists every poi on this Wi-Fi network — connected poi announce themselves and the list updates live, new poi appear by themselves. Tap a poi to connect it to the first free slot (A, then B) — the controls below apply to <b>all connected poi</b>. Nothing found? Enter addresses manually (router client list; the firmware prints it on the serial console at boot; <b>192.168.4.1</b> on a poi's PoiSetup network). Finding needs the hosted https page plus an IPv4 internet connection. Chrome/Edge will ask for <b>Local Network Access</b> on first connect — press <b>Allow</b>. Older browsers block http/ws from an https page: open the poi's own page instead.</p>
   </section>
 
   <section class="card">
@@ -93,7 +93,7 @@
   <section class="card">
     <h2>Mode</h2>
     <div class="chips" id="modes"></div>
-    <p class="note">Applies to all connected pois. Mirror keeps a steady base colour and overlays the app's strike flashes. Live shows network pixels (WebSocket or UDP port 5005).</p>
+    <p class="note">Applies to all connected poi. Mirror keeps a steady base colour and overlays the app's strike flashes. Live shows network pixels (WebSocket or UDP port 5005).</p>
   </section>
 
   <section class="card">
@@ -154,7 +154,7 @@
       <span class="msg" id="liveMsg"></span>
     </div>
     <div class="prev" id="livePrev"></div>
-    <p class="note">Sends a moving rainbow to all connected pois over WebSocket at about 40 fps. Any streamer can also broadcast <code>POI1</code> packets to UDP port 5005.</p>
+    <p class="note">Sends a moving rainbow to all connected poi over WebSocket at about 40 fps. Any streamer can also broadcast <code>POI1</code> packets to UDP port 5005.</p>
   </section>
 
   <section class="card">
@@ -166,7 +166,7 @@
     </div>
     <label class="ctl" style="margin-top:14px"><span>Shut down at low battery <output id="battOffOut">off</output></span>
       <input type="range" id="battOff" min="0" max="1" step="1" value="0"></label>
-    <p class="note">Auto shutdown is off by default because a board without a battery divider reads near zero volts. Power commands apply to all connected pois.</p>
+    <p class="note">Auto shutdown is off by default because a board without a battery divider reads near zero volts. Power commands apply to all connected poi.</p>
     <div class="msg" id="powerMsg"></div>
   </section>
 </main>
@@ -177,8 +177,8 @@ const $ = id => document.getElementById(id);
 const MODE_MIRROR = 14, MODE_LIVE = 15;
 const SLOTS = ["A", "B"];
 
-/* ---- two-poi model: every control broadcasts to all connected pois ---- */
-const pois = {
+/* ---- two-poi model: every control broadcasts to all connected poi ---- */
+const poi = {
   A: { state: null, ok: false, ws: null },
   B: { state: null, ok: false, ws: null },
 };
@@ -199,7 +199,7 @@ async function getJson(w, path) {
 /* broadcast a command to every poi with an address; report per-poi failures */
 async function cmd(path) {
   const ts = targets();
-  if (!ts.length) { flashMsg("Connect a poi first (Find pois above)."); return null; }
+  if (!ts.length) { flashMsg("Connect a poi first (Find poi above)."); return null; }
   const res = await Promise.allSettled(ts.map(w => getJson(w, path)));
   const bad = ts.filter((w, i) => res[i].status === "rejected");
   if (bad.length) {
@@ -218,7 +218,7 @@ function flashMsg(text) {
 function fmtBatt(v) { return v > 0 ? v.toFixed(2) + " V" : "—"; }
 
 function poiRow(w) {
-  const p = pois[w], addr = addrOf(w);
+  const p = poi[w], addr = addrOf(w);
   if (!addr) return w + " — " + (w === "B" ? "not connected (optional)"
                                                 : "enter or find a poi address above");
   if (!p.ok || !p.state)
@@ -231,21 +231,21 @@ function poiRow(w) {
 }
 
 function render() {
-  const conn = targets().filter(w => pois[w].ok);
+  const conn = targets().filter(w => poi[w].ok);
   $("dot").classList.toggle("on", conn.length > 0);
   $("conn").textContent = conn.length
-    ? conn.length + (conn.length > 1 ? " pois" : " poi") + " connected"
+    ? conn.length + (conn.length > 1 ? " poi" : " poi") + " connected"
     : (targets().length ? "offline — retrying" : "enter or find a poi address");
   $("nowA").innerHTML = poiRow("A");
   $("nowB").innerHTML = poiRow("B");
   for (const w of SLOTS) {
     const el = $("st" + w);
     el.textContent = !addrOf(w) ? ""
-      : (pois[w].ok ? "● " + ((pois[w].state && pois[w].state.name) || w)
+      : (poi[w].ok ? "● " + ((poi[w].state && poi[w].state.name) || w)
                     : "○ offline");
-    el.style.color = pois[w].ok ? "var(--acc)" : "var(--bad)";
+    el.style.color = poi[w].ok ? "var(--acc)" : "var(--bad)";
   }
-  state = primary() ? pois[primary()].state : null;  /* primary drives chips/sliders */
+  state = primary() ? poi[primary()].state : null;  /* primary drives chips/sliders */
   if (!state) return;
 
   const modes = $("modes");
@@ -294,8 +294,8 @@ async function poll() {
   const ts = SLOTS.filter(w => addrOf(w));
   const res = await Promise.allSettled(ts.map(w => getJson(w, "/api/state")));
   ts.forEach((w, i) => {
-    if (res[i].status === "fulfilled") { pois[w].state = res[i].value; pois[w].ok = true; }
-    else pois[w].ok = false;
+    if (res[i].status === "fulfilled") { poi[w].state = res[i].value; poi[w].ok = true; }
+    else poi[w].ok = false;
   });
   pollBusy = false;
   render();
@@ -382,7 +382,7 @@ function openSocket(w) {
     s.onopen = () => resolve(s);
     s.onerror = () => reject(new Error("WebSocket failed"));
     s.onclose = () => {
-      if (pois[w].ws === s) { pois[w].ws = null; liveStop(true); }
+      if (poi[w].ws === s) { poi[w].ws = null; liveStop(true); }
     };
   });
 }
@@ -394,11 +394,11 @@ async function liveStart() {
   livePrevMode = state ? state.mode : MODE_MIRROR;
   $("liveMsg").textContent = "connecting…";
   try {
-    for (const w of ts) pois[w].ws = await openSocket(w);
+    for (const w of ts) poi[w].ws = await openSocket(w);
   } catch (e) {
     for (const w of SLOTS) {
-      const s = pois[w].ws;
-      pois[w].ws = null;
+      const s = poi[w].ws;
+      poi[w].ws = null;
       if (s && s.readyState < 2) s.close();
     }
     $("liveMsg").textContent = e.message;
@@ -411,12 +411,12 @@ async function liveStart() {
   liveTimer = setInterval(sendLiveFrame, 1000 / LIVE_FPS);
   sendLiveFrame();
   $("liveMsg").textContent = "streaming at " + LIVE_FPS + " fps to " +
-    ts.length + (ts.length > 1 ? " pois" : " poi");
+    ts.length + (ts.length > 1 ? " poi" : " poi");
   $("liveStart").classList.add("on");
 }
 
 function sendLiveFrame() {
-  const live = SLOTS.map(w => pois[w].ws).filter(s => s && s.readyState === 1);
+  const live = SLOTS.map(w => poi[w].ws).filter(s => s && s.readyState === 1);
   if (!live.length) return;
   const t = (performance.now() - liveT0) / 1000;
   const buf = new Uint8Array(2 + liveLeds * 3);
@@ -446,8 +446,8 @@ function liveStop(silent) {
       poll();
     }
     for (const w of SLOTS) {
-      const s = pois[w].ws;
-      pois[w].ws = null;
+      const s = poi[w].ws;
+      poi[w].ws = null;
       if (s && s.readyState < 2) s.close();
     }
     if (livePrev) livePrev.style.background = "#000";
@@ -460,7 +460,7 @@ $("liveStop").addEventListener("click", () => liveStop(false));
 $("sleep").addEventListener("click", () => { cmd("/api/sleep"); flashMsg("Going to sleep. Press the button to wake."); });
 $("reboot").addEventListener("click", () => { cmd("/api/reboot"); flashMsg("Rebooting…"); });
 $("reset").addEventListener("click", () => {
-  if (confirm("Factory reset ALL connected pois (erases settings and Wi-Fi credentials) and restart?")) {
+  if (confirm("Factory reset ALL connected poi (erases settings and Wi-Fi credentials) and restart?")) {
     cmd("/api/reset");
     flashMsg("Factory reset, restarting…");
   }
@@ -486,11 +486,11 @@ for (const w of SLOTS) {
   });
 }
 
-/* ---- discovery: find the pois on this network (live list) ----
- * Connected pois beacon to the discovery server (udp/31337); it keeps one
+/* ---- discovery: find the poi on this network (live list) ----
+ * Connected poi beacon to the discovery server (udp/31337); it keeps one
  * JSON file per network, keyed by a hash of the network's public egress IP
  * (files cannot be enumerated by strangers). We hash our own egress IP the
- * same way, fetch that file and re-check it every few seconds so new pois
+ * same way, fetch that file and re-check it every few seconds so new poi
  * show up by themselves. */
 const DISCO_DIR = "https://5ch4um1.es/poi/";
 let discoHash = null, discoKey = "";
@@ -511,7 +511,7 @@ async function egressIp() {
 
 async function findPois(announce) {
   const box = $("findResults");
-  let pois;
+  let poi;
   try {
     if (discoHash === null) {
       const ip = await egressIp();
@@ -522,13 +522,13 @@ async function findPois(announce) {
     }
     const r = await fetch(DISCO_DIR + "l-" + discoHash + ".json", { cache: "no-store" });
     if (r.status === 404) {
-      pois = [];
+      poi = [];
     } else if (!r.ok) {
       throw new Error("HTTP " + r.status);
     } else {
       const doc = await r.json();
       const now = Date.now() / 1000;
-      pois = (doc.pois || []).filter(p => now - p.ts < 900);
+      poi = (doc.poi || []).filter(p => now - p.ts < 900);
     }
   } catch (e) {
     if (announce)
@@ -536,22 +536,22 @@ async function findPois(announce) {
         " — enter the poi IP manually";
     return;
   }
-  const key = pois.map(p => p.mac + "@" + p.ip).sort().join(",");
+  const key = poi.map(p => p.mac + "@" + p.ip).sort().join(",");
   if (key === discoKey && !box.hidden) return;   /* nothing changed */
   const prev = discoKey;
   discoKey = key;
   box.textContent = "";
-  if (!pois.length) {
+  if (!poi.length) {
     box.hidden = true;
     if (announce)
-      $("findMsg").textContent = "no pois found on this network — is one powered on and joined to this Wi-Fi (with internet)?";
+      $("findMsg").textContent = "no poi found on this network — is one powered on and joined to this Wi-Fi (with internet)?";
     return;
   }
   box.hidden = false;
-  const plural = pois.length > 1 ? "s" : "";
+  const plural = poi.length > 1 ? "s" : "";
   $("findMsg").textContent = (prev !== key && prev !== "" ? "list updated — " : "") +
-    pois.length + " poi" + plural + " on this network";
-  pois.forEach(p => {
+    poi.length + " poi" + plural + " on this network";
+  poi.forEach(p => {
     const row = document.createElement("div");
     row.className = "ap";
     const left = document.createElement("span");

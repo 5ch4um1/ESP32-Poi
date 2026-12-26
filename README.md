@@ -1,9 +1,12 @@
 # ESP32-Poi
 
 A collection of ESP32-C3 firmwares for [Open Pixel Poi](https://openpixelpoi.com)
-boards and DIY flow props (WS2812/WS2813 strips). Each variant lives in its own
-folder with its own README; they share the same hardware and the same web
-control app.
+boards and DIY flow props (WS2812/WS2813 and APA102/SK9822 strips). Each
+firmware lives in its own folder with its own README. All firmwares target
+the same poi hardware (standard 20 px build; 25 px and 55 px APA102 variants
+via compile-time options), but each link type has its **own control app**:
+BLE → `oppcontrol.html` (Web Bluetooth), Wi-Fi → the page embedded in the
+poi plus `wifi-control.html`.
 
 | Folder | Link type | Description |
 |---|---|---|
@@ -18,7 +21,8 @@ The integration plan and progress log are kept outside the repo, in the
 ## Hardware
 
 * ESP32-C3 Open Pixel Poi board (or compatible)
-* 20 × WS2812/WS2813 LED strip
+* LED strip: 20 × WS2812/WS2813 (standard), 25 × WS2812, or 55 × APA102/SK9822
+* LED data on GPIO 6 (APA102 adds clock on GPIO 7)
 * LiPo battery + soft-power regulator (GPIO 20)
 * Single button (GPIO 3)
 
@@ -27,17 +31,26 @@ The integration plan and progress log are kept outside the repo, in the
 Requires [ESP-IDF v6.1](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32c3/get-started/index.html):
 
 ```bash
+# BLE firmware — control app: serve webapp/oppcontrol.html over HTTPS
+# (Web Bluetooth, Chrome/Edge; iOS Safari is not supported)
 cd poi_firmware
+idf.py build
+idf.py -p [PORT] flash monitor
+
+# Wi-Fi firmware — control page: served by the poi itself at http://<poi-ip>/
+# (fresh builds contain no credentials: the placeholder join fails after
+#  ~15 s, then the poi opens its PoiSetup-XXXX network — see
+#  poi_mirror_poi/README.md)
+cd poi_mirror_poi
 idf.py build
 idf.py -p [PORT] flash monitor
 ```
 
-For the control app, serve `webapp/oppcontrol.html` over HTTPS and open it in
-Chrome/Edge (Web Bluetooth; iOS Safari is not supported).
+Variant build commands (25 px / 55 px) are in each firmware's README.
 
 ## Online flasher & control apps
 
-* **Web flasher**: you can flash all firmwares here in the webflasher:
+* **Web flasher**: flash any firmware from this repo directly in the browser:
   <https://5ch4um1.es/esp-flash/> (Chrome/Edge over HTTPS with USB serial).
   Pick the **firmware version** (BLE or poi-mirror-poi/Wi-Fi) and the
   **hardware variant** (20 px / 25 px WS2812 or 55 px APA102).
@@ -45,13 +58,15 @@ Chrome/Edge (Web Bluetooth; iOS Safari is not supported).
   your poi.
 * **BLE control app**: <https://5ch4um1.es/oppcontrol.html> (same app as
   `webapp/oppcontrol.html`).
-* **Wi-Fi control page**: served by the poi itself at `http://<poi-ip>/`;
-  hosted copy: <https://5ch4um1.es/wifi-control.html> (same app as
-  `webapp/wifi-control.html`, plus **Find pois** discovery — it lists every
-  poi on your Wi-Fi automatically, no IP typing needed).
-* **Poi Mirror app** (modified copy with Wi-Fi-poi strike/colour support):
-  <https://5ch4um1.es/poi-mirror.html> — original app by Nick Woolsey:
-  <https://playpoi.com/poi-mirror/>.
+* **Wi-Fi control page**: served by the poi itself at `http://<poi-ip>/`
+  (embedded: single poi, includes the Wi-Fi setup section); hosted copy:
+  <https://5ch4um1.es/wifi-control.html>, deployed from
+  `webapp/wifi-control.html` — controls up to **two poi at once** (A/B
+  slots) plus **Find poi** discovery, which lists every poi on your Wi-Fi
+  automatically (no IP typing needed).
+* **Poi Mirror app** (modified copy with Wi-Fi-poi strike/colour support and
+  Find poi discovery): <https://5ch4um1.es/poi-mirror.html> — original app
+  by Nick Woolsey: <https://playpoi.com/poi-mirror/>.
 
 ## Original-project compatibility
 

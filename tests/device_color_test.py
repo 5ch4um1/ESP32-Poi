@@ -81,19 +81,19 @@ async def main():
     subprocess.run(["v4l2-ctl", "-d", DEV, "-c", "auto_exposure=1",
                     "-c", "exposure_time_absolute=150"], check=True)
     found = await BleakScanner.discover(timeout=12)
-    pois = [d for d in found if (getattr(d, "local_name", None) or getattr(d, "name", None) or "").startswith("Open Pixel Poi")]
-    if len(pois) < 2:
-        print("need 2 POIs, found", len(pois)); sys.exit(1)
+    poi = [d for d in found if (getattr(d, "local_name", None) or getattr(d, "name", None) or "").startswith("Open Pixel Poi")]
+    if len(poi) < 2:
+        print("need 2 POI, found", len(poi)); sys.exit(1)
     try:
-        for i, dev in enumerate(pois):
-            others = [pois[j] for j in range(len(pois)) if j != i]
+        for i, dev in enumerate(poi):
+            others = [poi[j] for j in range(len(poi)) if j != i]
             # silence every other POI for the whole test
             for o in others:
                 co = await connect(o)
                 await black_out(co)
                 await co.disconnect()
             c = await connect(dev)
-            print(f"--- device {i} {dev.address}: other POI(s) blacked out ---")
+            print(f"--- device {i} {dev.address}: other POI blacked out ---")
             await start_and_feed(c, (0, 0, 0))
             shot(f"dev{i}_black")
             await start_and_feed(c, (89, 0, 0))
@@ -106,7 +106,7 @@ async def main():
                 print(("PASS" if ok else "FAIL"), f"dev{i} sent {label}:", got, mean, f"pixels={n}")
             await c.disconnect()  # leave it holding green; next loop blacks it out
         # final: return both to onboard mode with a sane brightness
-        for d in pois:
+        for d in poi:
             cd = await connect(d)
             await cd.write_gatt_char(W, bytes([0xD0, 22]), response=False)
             await cd.write_gatt_char(W, bytes([0xD0, 2, 60]), response=False)

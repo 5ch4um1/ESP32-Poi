@@ -14,9 +14,10 @@ The whole control UI is embedded in the firmware — there is no app to install.
 * **Web flasher** (all firmwares, all hardware variants):
   <https://5ch4um1.es/esp-flash/> — choose firmware version **poi-mirror-poi**
   and your hardware variant. ⚠️ Pick the combination that matches your poi.
-* **Control page** (embedded): <http://<poi-ip>/ > — the poi serves it itself.
-* **Control page** (hosted copy with a poi-address field):
-  <https://5ch4um1.es/wifi-control.html> (= `webapp/wifi-control.html` here).
+* **Control page** (embedded): `http://<poi-ip>/` — the poi serves it itself.
+* **Control page** (hosted copy, deployed from `webapp/wifi-control.html`):
+  <https://5ch4um1.es/wifi-control.html> — dual-poi (A/B) control plus
+  **Find poi** discovery.
 * **Poi Mirror app** (modified copy with Wi-Fi-poi support):
   <https://5ch4um1.es/poi-mirror.html> — original app by Nick Woolsey:
   <https://playpoi.com/poi-mirror/>.
@@ -112,8 +113,9 @@ Behaviour (all switches at the top of `main/net.c`):
 
 ## Control page
 
-The embedded page lets you (the hosted copy in `webapp/` has the same
-controls, but no Wi-Fi section and adds the **Find pois** discovery list):
+The embedded page lets you (the hosted copy in `webapp/` controls up to two
+poi at once — broadcast — has no Wi-Fi section, and adds the **Find poi**
+discovery list):
 
 * pick any of the 14 animations / Mirror / Live, and any palette
 * set brightness, speed, LED count (adapts to the variant via `ledsMax`)
@@ -124,10 +126,10 @@ controls, but no Wi-Fi section and adds the **Find pois** discovery list):
 * scan for and change Wi-Fi networks
 * sleep, reboot or factory reset
 
-## Discovery (Find pois on the network)
+## Discovery (Find poi on the network)
 
 While connected to a Wi-Fi network, a poi announces itself so the hosted
-control app's **Find pois** button can list it without typing an IP:
+control app's **Find poi** button can list it without typing an IP:
 
 * Every new DHCP lease triggers an immediate tiny UDP beacon
   `POI <name> <mac> <ip>` → `5ch4um1.es:31337`. It retries every 15 s until
@@ -139,7 +141,7 @@ control app's **Find pois** button can list it without typing an IP:
   enumerated by strangers, and a poi only ever shows up in the scan lists
   of devices behind the same router.
 * The hosted app hashes its own egress IP the same way, fetches that file
-  and re-checks every 5 s, so newly connected pois appear automatically.
+  and re-checks every 5 s, so newly connected poi appear automatically.
   Entries older than 15 min are ignored; files untouched for 1 h are pruned.
 * `POI_BEACON=0` (build flag) disables beacons entirely. Nothing else
   leaves the poi — no credentials, no pixels, just name/MAC/IP.
@@ -227,15 +229,17 @@ Discovery beacons are on by default; disable with `idf.py build -DPOI_BEACON=0`.
 
 ## Testing
 
-`wifi_poi_test.py` (kept in the `~/poifirmwares` workspace) automates the
-whole stack against real hardware: all 16 modes, palettes, sliders, overlays,
-Wi-Fi scan, WebSocket text commands, binary live frames + timeout, and UDP
-POI1 frames — 50/50 checks pass on the 20 px hardware. It also has an
-optional `--camera` mode for visual colour verification via webcam:
+[`tests/wifi_poi_test.py`](../tests/tests.md) automates the whole stack
+against real hardware: all 16 modes, palettes, sliders, overlays, Wi-Fi
+scan, WebSocket text commands, binary live frames + timeout, and UDP POI1
+frames — 51/51 checks pass per poi on the 20 px hardware (a two-poi run
+gives 102/102). It also has an optional `--camera` mode for visual colour
+verification via webcam; validating the captured frames needs a
+vision-capable agent or a human (see `tests/tests.md`):
 
 ```bash
-python wifi_poi_test.py --ips 10.0.0.128            # API/WS/UDP
-python wifi_poi_test.py --ips 10.0.0.128 --camera   # + webcam colour tests
+python tests/wifi_poi_test.py --ips <poi-ip>          # API/WS/UDP
+python tests/wifi_poi_test.py --ips <poi-ip> --camera # + webcam colour tests
 ```
 
 ## Notes

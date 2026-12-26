@@ -11,7 +11,7 @@ Run them from anywhere — hardcoded paths were replaced by env vars (below).
 | `ble_test.py` | BLE firmware ("Open Pixel Poi") | BLE-advertising poi, `bleak` |
 | `compat_test.py` | BLE wire-format compatibility with the *original* app | same |
 | `color_test.py` | BLE + camera color verification | BLE poi, camera, ffmpeg |
-| `device_color_test.py` | per-device color verification (≥2 BLE pois) | 2+ BLE pois, camera |
+| `device_color_test.py` | per-device color verification (≥2 BLE poi) | 2+ BLE poi, camera |
 | `ui_test.py` | headless smoke test of the BLE control UI | Chromium, playwright |
 | `opp-test.html` | the test UI page `ui_test.py` drives | — |
 
@@ -48,14 +48,14 @@ behaviour) and UDP `POI1` streaming — optionally camera colour checks and
 an idle soak.
 
 ```bash
-python wifi_poi_test.py --ips 10.0.0.128,10.0.0.244    # one or more pois
+python wifi_poi_test.py --ips 10.0.0.128,10.0.0.244    # one or more poi
 python wifi_poi_test.py --ips <ip> --soak 60           # + 60 s idle re-check
 python wifi_poi_test.py --ips <ip> --camera            # + visual colour checks
 python wifi_poi_test.py --ips <ip> --no-api            # skip the API section
 ```
 
 * Finding the poi IP: serial boot log (`connected to ... http://<ip>/`), the
-  router's client list, or the hosted control app's **Find pois** button.
+  router's client list, or the hosted control app's **Find poi** button.
 * Expected result: `==== N/N checks passed ====` (51 checks per poi incl.
   the soak check; the two-poi run above gives 102/102). Exit code 0 = all
   passed. Sections are exception-guarded, so one hang cannot hide the rest.
@@ -89,8 +89,8 @@ are saturated — ambient light cannot fake a result:
 
 * `color_test.py` — BLE: every advertising poi shows solid red/green/blue;
   a frame per colour; PASS/FAIL per colour from the hue statistics.
-* `device_color_test.py` — needs **≥2 BLE pois**; blacks out all *other*
-  pois for the whole run, then tests black/red/green per device.
+* `device_color_test.py` — needs **≥2 BLE poi**; blacks out all *other*
+  poi for the whole run, then tests black/red/green per device.
 * `wifi_poi_test.py --camera` — same idea over the Wi-Fi API: red/green
   base colours plus a white-flash brightness check.
 

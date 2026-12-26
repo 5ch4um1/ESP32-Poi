@@ -2,7 +2,7 @@
 """poi-discover: UDP beacon receiver for ESP32-Poi discovery.
 
 Listens for small UDP beacons ("POI <name> <mac> <ip>") sent by ESP32-C3
-pois on home networks and writes one JSON file per public egress IP into
+poi on home networks and writes one JSON file per public egress IP into
 the web root:
 
     /var/www/vhosts/5ch4um1.es/httpdocs/poi/l-<hash>.json
@@ -11,7 +11,7 @@ The file name is a truncated sha256 of the beacon's source IP, so the
 files cannot be enumerated by strangers. The hosted control app looks up
 the browser's own public egress IP, hashes it the same way and fetches
 that file: every poi behind the same router lands in the same file, and
-a network with no beacons simply has no file ("no pois found").
+a network with no beacons simply has no file ("no poi found").
 
 Entries older than ENTRY_TTL are ignored by the app; files not refreshed
 for FILE_TTL are pruned here.
@@ -87,7 +87,7 @@ def main():
         _, name, mac, ip = parts
         if not (NAME_RE.match(name) and MAC_RE.match(mac) and valid_ip(ip)):
             continue
-        # Rate limit per poi (source IP AND mac): several pois behind one
+        # Rate limit per poi (source IP AND mac): several poi behind one
         # router share the same public source IP and must not suppress
         # each other's beacons.
         key = (addr[0], mac)
@@ -99,15 +99,15 @@ def main():
         try:
             with open(path) as f:
                 doc = json.load(f)
-            pois = {p["mac"]: p for p in doc.get("pois", [])}
+            poi = {p["mac"]: p for p in doc.get("poi", [])}
         except (OSError, ValueError):
-            pois = {}
-        if mac not in pois and len(pois) >= MAX_POIS:
-            old = min(pois.values(), key=lambda p: p["ts"])["mac"]
-            del pois[old]
-        pois[mac] = {"name": name, "mac": mac, "ip": ip, "ts": int(now)}
+            poi = {}
+        if mac not in poi and len(poi) >= MAX_POIS:
+            old = min(poi.values(), key=lambda p: p["ts"])["mac"]
+            del poi[old]
+        poi[mac] = {"name": name, "mac": mac, "ip": ip, "ts": int(now)}
         doc = {"updated": int(now),
-               "pois": sorted(pois.values(), key=lambda p: p["name"])}
+               "poi": sorted(poi.values(), key=lambda p: p["name"])}
         tmp = path + ".tmp"
         with open(tmp, "w") as f:
             json.dump(doc, f)

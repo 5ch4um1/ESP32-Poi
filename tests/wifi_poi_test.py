@@ -321,7 +321,7 @@ def main():
     if args.camera:
         test_camera(ips, args.leds)
     if args.soak > 0:
-        print(f"\n=== soak: waiting {args.soak}s, then re-checking all pois ===",
+        print(f"\n=== soak: waiting {args.soak}s, then re-checking all poi ===",
               flush=True)
         time.sleep(args.soak)
         for ip in ips:

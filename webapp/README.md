@@ -9,8 +9,9 @@ No build step, no dependencies — plain HTML/JS.
 | `wifi-control.html` | Wi-Fi firmware (`poi_mirror_poi/`) | <https://5ch4um1.es/wifi-control.html> |
 
 The **Poi Mirror** practice app (modified copy with Wi-Fi-poi strike/colour
-support) is hosted at <https://5ch4um1.es/poi-mirror.html>; the original is
-by Nick Woolsey at <https://playpoi.com/poi-mirror/>.
+support and Find poi discovery) is hosted at
+<https://5ch4um1.es/poi-mirror.html>; the original is by Nick Woolsey at
+<https://playpoi.com/poi-mirror/>.
 
 ## oppcontrol.html (BLE)
 
@@ -30,38 +31,41 @@ Uses the Web Bluetooth API.
 ### Protocol notes
 
 The app only speaks commands the firmware implements (see `poi_firmware/main/main.c`,
-`poi_comm_code_t`). Streaming frames are raw RGB, 20 pixels × 4 frames per packet;
-the radio rate is fixed at 300 Hz (not user-adjustable). Brightness for streamed
-patterns is applied client-side before sending.
+`poi_comm_code_t`). Streaming frames are raw RGB, 20 pixels × 4 frames per
+packet (`PIXELS` is hardcoded for the standard 20 px strip); the radio rate
+is fixed at 300 Hz (not user-adjustable). Brightness for streamed patterns is
+applied client-side before sending.
 
 ## wifi-control.html (Wi-Fi)
 
 Hosted control page for the Wi-Fi firmware (`poi_mirror_poi/`). It controls
-**up to two pois at once** — the **Poi A / Poi B** address fields (remembered
-in localStorage) — plus a **Find pois** discovery button:
+**up to two poi at once** — the **Poi A / Poi B** address fields (remembered
+in localStorage) — plus a **Find poi** discovery button:
 
-* **Find pois / discovery**: connected pois announce themselves with a tiny
+* **Find poi / discovery**: connected poi announce themselves with a tiny
   UDP beacon (`POI <name> <mac> <ip>`) to the discovery server
   (`5ch4um1.es:31337`; see *Discovery* in `poi_mirror_poi/README.md`). The
   server keeps one JSON file per network, keyed by a hash of the network's
   public egress IP — so the list is automatically scoped to *your* Wi-Fi and
   strangers cannot enumerate it. The app hashes its own egress IP (via
   `api.ipify.org`) the same way, fetches that file and re-checks every 5 s,
-  so newly connected pois appear by themselves. Needs the hosted https page
+  so newly connected poi appear by themselves. Needs the hosted https page
   and an IPv4 internet connection.
 * Unlike the embedded page, the hosted copy has **no Wi-Fi setup section** —
   Wi-Fi configuration happens on the poi's own page (`http://192.168.4.1/`
   during setup, `http://<poi-ip>/` afterwards).
 * Every control (modes, palette, sliders, colours, flash, live test stream,
-  power commands) **broadcasts to all connected pois**; *Identify* targets
+  power commands) **broadcasts to all connected poi**; *Identify* targets
   one poi (A red / B blue) on purpose, so you can tell them apart before
   mapping tracks in the mirror app.
 * The poi speaks plain `http://`/`ws://`. From an HTTPS-hosted page, current
   Chrome/Edge allow requests to private IP literals once you grant the
   **Local Network Access** permission (press *Allow* on the prompt). Older
   browsers block it — use the poi's own embedded page instead.
-* Live test stream (WebSocket) and all controls behave exactly like the
-  embedded page; see `poi_mirror_poi/README.md` for the API/protocol.
+* Live test stream (WebSocket) and all controls behave like the embedded
+  page's — broadcast to every connected poi (the embedded page controls the
+  one poi it is served from); see `poi_mirror_poi/README.md` for the
+  API/protocol.
 
 ## Deploy
 
@@ -71,9 +75,9 @@ Copy the files into your web server's document root, e.g.:
 scp oppcontrol.html wifi-control.html root@your-server:/var/www/vhosts/5ch4um1.es/httpdocs/
 ```
 
-### Discovery server (`Find pois`)
+### Discovery server (`Find poi`)
 
-`wifi-control.html`'s **Find pois** button needs the beacon receiver
+`wifi-control.html`'s **Find poi** button needs the beacon receiver
 (`poi-discover.py`, see *Discovery* in `poi_mirror_poi/README.md`) running
 on the same server:
 

@@ -1,4 +1,4 @@
-# systemd unit for webapp/poi-discover.py (the "Find pois" beacon receiver).
+# systemd unit for webapp/poi-discover.py (the "Find poi" beacon receiver).
 # Adjust User/Group/ReadWritePaths to your web server setup; the service
 # must be able to write l-*.json into a directory under the document root.
 [Unit]

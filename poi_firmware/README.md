@@ -1,7 +1,8 @@
 # BLE Streaming Firmware (`poi_firmware`)
 
 ESP32-C3 firmware compatible with [Open Pixel Poi](https://openpixelpoi.com) boards,
-designed for Poi and other flow props. WS2812/WS2813 (NeoPixel) strips only for now.
+designed for Poi and other flow props. WS2812/WS2813 (NeoPixel) and
+APA102/SK9822 (Dot Star) strips — see [Firmware variants](#firmware-variants).
 
 This is the main **BLE streaming** firmware: high-performance POV
 (Persistence of Vision) rendering, multiple pattern banks/slots, procedural
@@ -11,7 +12,7 @@ animations, and a low-latency BLE streaming mode for real-time control.
 
 ### Prerequisites
 * **ESP-IDF v6.1** (tested; v6.0 also builds)
-* **Hardware**: ESP32-C3 based Open Pixel Poi hardware (20 × WS2812)
+* **Hardware**: ESP32-C3 based Open Pixel Poi hardware (standard 20 × WS2812; 25 px WS2812 and 55 px APA102 variants via build options)
 
 ### Build & Flash
 ```bash
@@ -68,7 +69,7 @@ original apps never send (streaming 21–25, explicit shuffle 26/27, config 23).
 
 Real-time control of every LED over BLE:
 
-* Raw RGB frames, 20 px × 4 frames per packet, up to 500 Hz (app uses 300 Hz)
+* Raw RGB frames, 20 px × 4 frames per packet (standard 20 px layout), up to 500 Hz (app uses 300 Hz)
 * Web app: [`webapp/oppcontrol.html`](../webapp/oppcontrol.html),
   live at <https://5ch4um1.es/oppcontrol.html>
 
