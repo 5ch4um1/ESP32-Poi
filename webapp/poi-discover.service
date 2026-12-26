@@ -1,0 +1,21 @@
+# systemd unit for webapp/poi-discover.py (the "Find pois" beacon receiver).
+# Adjust User/Group/ReadWritePaths to your web server setup; the service
+# must be able to write l-*.json into a directory under the document root.
+[Unit]
+Description=ESP32-Poi discovery beacon receiver
+After=network.target
+
+[Service]
+User=www-data
+Group=psaserv
+ExecStart=/usr/bin/python3 /usr/local/bin/poi-discover.py
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/www/vhosts/5ch4um1.es/httpdocs/poi
+
+[Install]
+WantedBy=multi-user.target

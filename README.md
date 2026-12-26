@@ -8,8 +8,8 @@ control app.
 | Folder | Link type | Description |
 |---|---|---|
 | [`poi_firmware/`](poi_firmware/README.md) | **BLE** | Main firmware: POV pattern playback (3 banks × 5 slots in LittleFS), 4 onboard animations, low-latency BLE streaming |
-| [`webapp/`](webapp/README.md) | — | Single-file Web Bluetooth control app (`oppcontrol.html`) |
-| *wifi* *(next)* | **Wi-Fi** | Wi-Fi variant of the control link |
+| [`poi_mirror_poi/`](poi_mirror_poi/README.md) | **Wi-Fi** | Wi-Fi firmware: 14 local animations + Mirror/Live modes, HTTP API, WebSocket + UDP pixel streaming, embedded control page |
+| [`webapp/`](webapp/README.md) | — | Web control apps: `oppcontrol.html` (BLE) and `wifi-control.html` (Wi-Fi poi) |
 | *esp-now* *(planned)* | **ESP-NOW** | Connectionless broadcast streaming |
 
 The integration plan and progress log are kept outside the repo, in the
@@ -35,16 +35,23 @@ idf.py -p [PORT] flash monitor
 For the control app, serve `webapp/oppcontrol.html` over HTTPS and open it in
 Chrome/Edge (Web Bluetooth; iOS Safari is not supported).
 
-## Online flasher & control app
+## Online flasher & control apps
 
 * **Web flasher**: you can flash all firmwares here in the webflasher:
   <https://5ch4um1.es/esp-flash/> (Chrome/Edge over HTTPS with USB serial).
-  ⚠️ **Warning:** make sure to select the firmware variant that matches your
-  hardware (20 px / 25 px WS2812 or 55 px APA102) — the wrong variant will
-  not work with your strip.
-* **Online control app**: you might find an online version of the control
-  app at <https://5ch4um1.es/oppcontrol.html> (same app as
+  Pick the **firmware version** (BLE or poi-mirror-poi/Wi-Fi) and the
+  **hardware variant** (20 px / 25 px WS2812 or 55 px APA102).
+  ⚠️ **Warning:** a wrong firmware/variant combination will not work with
+  your poi.
+* **BLE control app**: <https://5ch4um1.es/oppcontrol.html> (same app as
   `webapp/oppcontrol.html`).
+* **Wi-Fi control page**: served by the poi itself at `http://<poi-ip>/`;
+  hosted copy: <https://5ch4um1.es/wifi-control.html> (same app as
+  `webapp/wifi-control.html`, plus **Find pois** discovery — it lists every
+  poi on your Wi-Fi automatically, no IP typing needed).
+* **Poi Mirror app** (modified copy with Wi-Fi-poi strike/colour support):
+  <https://5ch4um1.es/poi-mirror.html> — original app by Nick Woolsey:
+  <https://playpoi.com/poi-mirror/>.
 
 ## Original-project compatibility
 
