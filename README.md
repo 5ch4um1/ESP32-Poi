@@ -59,6 +59,15 @@ The BLE firmware speaks the original Open Pixel Poi BLE protocol (comm codes,
 response framing, FW version 2, pattern format), so the original mobile apps
 keep working, while adding streaming/shuffle extensions for our own apps.
 
+## Tests
+
+`tests/` holds the automated test harnesses used during development — the
+Wi-Fi firmware suite, BLE protocol/compatibility tests, camera colour
+verification and a headless UI smoke test. See
+[`tests/tests.md`](tests/tests.md) for how to run them; note that the
+camera/visual tests need a vision-capable agent (or a human) to verify the
+captured frames.
+
 ## License
 
 See [LICENSE](LICENSE).

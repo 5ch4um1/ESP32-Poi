@@ -5,6 +5,9 @@ managed_components/
 sdkconfig.old
 dependencies.lock.bak
 
+# test captures
+tests/shots/
+
 # python
 __pycache__/
 *.pyc
