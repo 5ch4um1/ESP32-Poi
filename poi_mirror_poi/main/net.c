@@ -25,6 +25,7 @@
 #include "freertos/task.h"
 
 #include "esp_event.h"
+#include "esp_http_client.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -77,6 +78,14 @@ static const char *TAG = "poi_net";
 #define POI_WIFI_SETUP_AP   1
 #endif
 
+/* Discovery beacon token (secure HTTPS beacon). Empty = beacon disabled;
+ * set it for private builds so strangers cannot inject fake entries:
+ *   idf.py build -DPOI_DISCOVER_TOKEN=\"...\"
+ * The repository default stays empty — never commit a real token. */
+#ifndef POI_DISCOVER_TOKEN
+#define POI_DISCOVER_TOKEN   ""
+#endif
+
 /* Optional Wi-Fi autoconfig: 1 = start the setup AP immediately on first
  * boot (nothing saved in NVS yet), before trying the compiled-in network,
  * so a new owner can connect to PoiSetup-XXXX and enter their Wi-Fi on the
@@ -90,6 +99,12 @@ static const char *TAG = "poi_net";
 /* Embedded control page (EMBED_FILES "www/index.html"). */
 extern const uint8_t index_html_start[] asm("_binary_index_html_start");
 extern const uint8_t index_html_end[]   asm("_binary_index_html_end");
+
+#if POI_BEACON
+/* EMBED_TXTFILES("ca_isrg_root_x1.pem") — TLS trust anchor for the
+ * discovery beacon (Let's Encrypt chain). */
+extern const uint8_t ca_isrg_root_x1_pem[];
+#endif
 
 static esp_netif_t *s_netif_sta;
 static esp_netif_t *s_netif_ap;
@@ -351,40 +366,77 @@ static void start_ap(void)
 /* Discovery beacon (POI_BEACON)                                       */
 /* ------------------------------------------------------------------ */
 /* While the poi is connected to a Wi-Fi network it announces itself to
- * the discovery server with a small UDP packet:
+ * the discovery server over HTTPS (TLS, no cleartext on the wire):
  *
- *     "POI <name> <mac> <ip>"  ->  5ch4um1.es:31337/udp
+ *     POST https://5ch4um1.es/api/poi-discover
+ *     {"name": ..., "mac": ..., "ip": ..., "token": POI_DISCOVER_TOKEN}
  *
  * The server writes one file per network, keyed by a hash of the
- * packet's source IP, so a poi only ever shows up in the scan lists of
- * devices behind the same router — strangers cannot enumerate them.
- * The hosted control app's "Scan" button reads those files. The beacon
- * starts with every new DHCP lease and retries quickly (15 s) until it
- * succeeds, then settles at 60 s. POI_BEACON=0 disables it entirely. */
+ * request's public source IP (taken from X-Real-IP), so a poi only ever
+ * shows up in the scan lists of devices behind the same router — strangers
+ * cannot enumerate them. The hosted control app's "Scan" button reads
+ * those files. The beacon starts with every new DHCP lease and retries
+ * quickly (15 s) until it succeeds, then settles at 60 s. Without a
+ * POI_DISCOVER_TOKEN the beacon stays disabled (no unauthenticated
+ * announcements). POI_BEACON=0 disables the feature entirely. */
 #if POI_BEACON
-#define BEACON_HOST       "5ch4um1.es"
-#define BEACON_PORT       31337
+#define BEACON_URL        "https://5ch4um1.es/api/poi-discover"
 #define BEACON_IV_OK_S    60
 #define BEACON_IV_RETRY_S 15
 
+/* Escape " and \ for the JSON string body (names come from the control
+ * page and may contain them). */
+static size_t json_escape_copy(char *dst, size_t dsz, const char *src)
+{
+    size_t o = 0;
+    for (size_t i = 0; src[i] && o + 2 < dsz; i++) {
+        if (src[i] == '"' || src[i] == '\\') dst[o++] = '\\';
+        dst[o++] = src[i];
+    }
+    dst[o] = '\0';
+    return o;
+}
+
 static bool beacon_send(void)
 {
-    struct hostent *he = gethostbyname(BEACON_HOST);
-    if (!he || !he->h_addr_list[0]) return false;
+    if (!POI_DISCOVER_TOKEN[0]) {
+        static bool warned;
+        if (!warned) {
+            warned = true;
+            ESP_LOGW(TAG, "discovery beacon disabled: POI_DISCOVER_TOKEN not set");
+        }
+        return true;
+    }
 
-    int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (fd < 0) return false;
+    char name[24];
+    json_escape_copy(name, sizeof name, s_name);
 
-    struct sockaddr_in to = { 0 };
-    to.sin_family = AF_INET;
-    to.sin_port = htons(BEACON_PORT);
-    memcpy(&to.sin_addr, he->h_addr_list[0], (size_t)he->h_length);
+    char body[320];
+    int n = snprintf(body, sizeof body,
+                     "{\"name\":\"%s\",\"mac\":\"%s\",\"ip\":\"%s\","
+                     "\"token\":\"%s\"}",
+                     name, s_mac_str, s_ip, POI_DISCOVER_TOKEN);
+    if (n <= 0) return false;
 
-    char pkt[128];
-    int n = snprintf(pkt, sizeof pkt, "POI %s %s %s", s_name, s_mac_str, s_ip);
-    bool ok = (n > 0) &&
-              sendto(fd, pkt, (size_t)n, 0, (struct sockaddr *)&to, sizeof to) == n;
-    close(fd);
+    esp_http_client_config_t cfg = {
+        .url = BEACON_URL,
+        .method = HTTP_METHOD_POST,
+        .cert_pem = (const char *)ca_isrg_root_x1_pem,
+        .timeout_ms = 10000,
+        .buffer_size = 512,
+        .buffer_size_tx = 512,
+    };
+    esp_http_client_handle_t c = esp_http_client_init(&cfg);
+    if (!c) return false;
+
+    esp_http_client_set_header(c, "Content-Type", "application/json");
+    bool ok = false;
+    if (esp_http_client_open(c, n) == ESP_OK) {
+        ok = esp_http_client_write(c, body, n) == n;
+        if (ok) ok = esp_http_client_fetch_headers(c) >= 0;
+        if (ok) ok = esp_http_client_get_status_code(c) == 200;
+    }
+    esp_http_client_cleanup(c);
     return ok;
 }
 #endif /* POI_BEACON */

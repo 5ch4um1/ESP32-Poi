@@ -82,6 +82,7 @@
     </div>
     <div class="aps" id="findResults" hidden></div>
     <p class="note"><b>Find poi</b> lists every poi on this Wi-Fi network — connected poi announce themselves and the list updates live, new poi appear by themselves. Tap a poi to connect it to the first free slot (A, then B) — the controls below apply to <b>all connected poi</b>. Nothing found? Enter addresses manually (router client list; the firmware prints it on the serial console at boot; <b>192.168.4.1</b> on a poi's PoiSetup network). Finding needs the hosted https page plus an IPv4 internet connection. Chrome/Edge will ask for <b>Local Network Access</b> on first connect — press <b>Allow</b>. Older browsers block http/ws from an https page: open the poi's own page instead.</p>
+    <p class="note">🔒 <b>Privacy:</b> while connected, a poi announces its <b>name, MAC address and LAN IP</b> to the operator's discovery server (5ch4um1.es) over <b>HTTPS (encrypted)</b>. The server keeps them in a per-network list whose file name is a <b>hash of your network's public IP</b> — strangers cannot enumerate it — and drops entries when a poi stops announcing for an hour. Your <b>Wi-Fi password is never sent</b>.</p>
   </section>
 
   <section class="card">
@@ -487,9 +488,9 @@ for (const w of SLOTS) {
 }
 
 /* ---- discovery: find the poi on this network (live list) ----
- * Connected poi beacon to the discovery server (udp/31337); it keeps one
- * JSON file per network, keyed by a hash of the network's public egress IP
- * (files cannot be enumerated by strangers). We hash our own egress IP the
+ * Connected poi announce to the discovery server over HTTPS (TLS, token);
+ * it keeps one JSON file per network, keyed by a hash of the network's
+ * public egress IP (files cannot be enumerated by strangers). We hash our own egress IP the
  * same way, fetch that file and re-check it every few seconds so new poi
  * show up by themselves. */
 const DISCO_DIR = "https://5ch4um1.es/poi/";

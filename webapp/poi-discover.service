@@ -9,6 +9,10 @@ After=network.target
 User=www-data
 Group=psaserv
 ExecStart=/usr/bin/python3 /usr/local/bin/poi-discover.py
+# Token for the secure HTTPS beacon. Set at deploy time (directly in the
+# unit or via /etc/systemd/system/poi-discover.service.d/override.conf);
+# never commit a real token. Empty = the HTTP endpoint rejects everything.
+Environment=POI_DISCOVER_TOKEN=
 Restart=always
 RestartSec=2
 NoNewPrivileges=true

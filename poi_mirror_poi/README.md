@@ -131,9 +131,17 @@ discovery list):
 While connected to a Wi-Fi network, a poi announces itself so the hosted
 control app's **Find poi** button can list it without typing an IP:
 
-* Every new DHCP lease triggers an immediate tiny UDP beacon
-  `POI <name> <mac> <ip>` → `5ch4um1.es:31337`. It retries every 15 s until
-  a beacon succeeds, then settles at a 60 s interval.
+* Every new DHCP lease triggers an immediate **HTTPS announcement**:
+  `POST https://5ch4um1.es/api/poi-discover` with
+  `{"name","mac","ip","token"}` — TLS, verified against the embedded
+  ISRG Root X1 bundle, so nothing sensitive travels in cleartext. It
+  retries every 15 s until an announcement succeeds, then settles at a
+  60 s interval. Announcements require `POI_DISCOVER_TOKEN` (empty =
+  discovery disabled; private builds pass it on the build line:
+  `idf.py build -DPOI_DISCOVER_TOKEN=\"...\"`) so strangers cannot inject
+  fake entries. Legacy builds still send a plain UDP beacon
+  `POI <name> <mac> <ip>` → `5ch4um1.es:31337`; the daemon accepts both
+  paths.
 * The server (`poi-discover`, a small stdlib-only Python daemon running as
   `poi-discover.service`) writes one JSON file per network into the web
   root: the file name is `l-<sha256(source-ip)[0:16]>.json`, where the

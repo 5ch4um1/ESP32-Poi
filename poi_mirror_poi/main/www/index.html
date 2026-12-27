@@ -155,6 +155,7 @@
       <button id="join">Join</button>
     </div>
     <p class="note">The poi restarts to join the new network. If it cannot connect it starts its own setup network named <b>PoiSetup-XXXX</b> (password <b>poipoi1234</b>) with this page at <b>http://192.168.4.1/</b>.</p>
+    <p class="note">🔒 <b>Privacy:</b> while connected, the poi announces its <b>name, MAC address and LAN IP</b> to the operator's discovery server (5ch4um1.es) over <b>HTTPS (encrypted)</b>. The server keeps them in a per-network list whose file name is a <b>hash of your network's public IP</b> — strangers cannot enumerate it — and drops entries when a poi stops announcing for an hour. Your <b>Wi-Fi password is never sent</b>.</p>
   </section>
 
   <section class="card ctlCard">

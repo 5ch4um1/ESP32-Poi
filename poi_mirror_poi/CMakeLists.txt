@@ -34,12 +34,19 @@ add_compile_definitions(POI_WIFI_AP_FIRST=${POI_WIFI_AP_FIRST})
 
 # --- Discovery beacon (optional) ---
 # 1 = while connected to a Wi-Fi network the poi announces itself to the
-# discovery server (5ch4um1.es, udp/31337) so the hosted control app's
-# "Scan" button can find it. The server keys one file per network by a
-# hash of the beacon's source IP — only devices behind the same router
-# ever see a poi, there is no global list. POI_BEACON=0 disables it.
+# discovery server (https://5ch4um1.es/api/poi-discover, TLS) so the hosted
+# control app's "Scan" button can find it. The server keys one file per
+# network by a hash of the request's source IP — only devices behind the
+# same router ever see a poi, there is no global list. The announcement is
+# authenticated with POI_DISCOVER_TOKEN (empty = beacon disabled).
+# POI_BEACON=0 disables the feature entirely.
 set(POI_BEACON 1 CACHE STRING "1 = send discovery beacons while connected")
 add_compile_definitions(POI_BEACON=${POI_BEACON})
+
+set(POI_DISCOVER_TOKEN "" CACHE STRING "Discovery beacon token (private builds)")
+if(POI_DISCOVER_TOKEN)
+    add_compile_definitions(POI_DISCOVER_TOKEN=\"${POI_DISCOVER_TOKEN}\")
+endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(poi-mirror-poi)

@@ -42,9 +42,10 @@ Hosted control page for the Wi-Fi firmware (`poi_mirror_poi/`). It controls
 **up to two poi at once** — the **Poi A / Poi B** address fields (remembered
 in localStorage) — plus a **Find poi** discovery button:
 
-* **Find poi / discovery**: connected poi announce themselves with a tiny
-  UDP beacon (`POI <name> <mac> <ip>`) to the discovery server
-  (`5ch4um1.es:31337`; see *Discovery* in `poi_mirror_poi/README.md`). The
+* **Find poi / discovery**: connected poi announce themselves over
+  **HTTPS** (`POST /api/poi-discover`, token-authenticated; legacy builds
+  use a tiny UDP beacon on `:31337`) to the discovery server
+  (see *Discovery* in `poi_mirror_poi/README.md`). The
   server keeps one JSON file per network, keyed by a hash of the network's
   public egress IP — so the list is automatically scoped to *your* Wi-Fi and
   strangers cannot enumerate it. The app hashes its own egress IP (via
@@ -89,4 +90,8 @@ ssh root@your-server 'systemctl daemon-reload && systemctl enable --now poi-disc
 ```
 
 The service writes `l-*.json` into a directory under the document root
-(here `httpdocs/poi/`), and udp/31337 must be reachable from the internet.
+(here `httpdocs/poi/`). The HTTP listener binds `127.0.0.1:31338` only and
+is fronted by nginx (`location = /api/poi-discover`, proxying with
+`X-Real-IP`); set the shared secret in the service environment
+(`POI_DISCOVER_TOKEN`, e.g. via an override.conf) — never commit it. The
+legacy udp/31337 stays reachable from the internet for old firmware.
